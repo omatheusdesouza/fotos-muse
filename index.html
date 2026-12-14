@@ -8,7 +8,7 @@
 <title>Prisma</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="styles.css?v=4">
+<link rel="stylesheet" href="styles.css?v=5">
 </head>
 <body>
 <div class="aurora" aria-hidden="true"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="grid"></span></div>
@@ -60,6 +60,11 @@
       <p id="who"></p>
       <button id="logout" class="ghost small">Sair</button>
     </div>
+    <nav class="tabs" role="tablist" aria-label="Áreas do Prisma">
+      <button id="tabFotos" class="tab active" role="tab" aria-selected="true">Fotos</button>
+      <button id="tabAutorizacoes" class="tab" role="tab" aria-selected="false">Autorizações <span id="pendingBadge" class="badge" hidden>0</span></button>
+    </nav>
+    <div id="panelFotos">
     <label class="field">Álbum ou tema
       <input id="album" placeholder="Ex.: piscina, família, jiu-jitsu">
     </label>
@@ -80,12 +85,24 @@
     </div>
     <p id="galleryStatus" class="status"></p>
     <div id="gallery"></div>
+    </div>
+    <div id="panelAutorizacoes" hidden>
+      <div class="gallery-head">
+        <h2>Publicações para autorizar</h2>
+        <button id="refreshDrafts" class="ghost small">Atualizar</button>
+      </div>
+      <p class="hint">O Muse propõe carrossel, Reels ou Story com fotos, legenda e horário. Nada é postado sem você aprovar aqui.</p>
+      <p id="draftsStatus" class="status"></p>
+      <div id="draftsPending"></div>
+      <h3 class="history-title">Histórico</h3>
+      <div id="draftsHistory"></div>
+    </div>
   </section>
 
   <footer>Prisma · feito para o Matheus criar sem fricção</footer>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=4"></script>
-<script src="app.js?v=4"></script>
+<script src="config.js?v=5"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>
