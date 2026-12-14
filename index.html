@@ -8,7 +8,7 @@
 <title>Prisma</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="styles.css?v=12">
+<link rel="stylesheet" href="styles.css?v=13">
 </head>
 <body>
 <div class="aurora" aria-hidden="true"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="grid"></span></div>
@@ -82,7 +82,7 @@
         </span>
         <span class="drop-title">Escolher fotos</span>
         <span class="drop-sub">100+ de uma vez · compressão automática</span>
-        <input id="files" type="file" accept="image/*" multiple hidden>
+        <input id="files" class="file-input" type="file" accept="image/*,.heic,.heif" multiple>
       </label>
       <label class="drop folder-drop" id="folderDrop">
         <span class="drop-icon" aria-hidden="true">
@@ -90,8 +90,13 @@
         </span>
         <span class="drop-title">Enviar pasta inteira</span>
         <span class="drop-sub" id="folderHint">O nome da pasta vira o álbum</span>
-        <input id="folderFiles" type="file" accept="image/*" multiple webkitdirectory directory hidden>
+        <input id="folderFiles" class="file-input" type="file" accept="image/*,.heic,.heif" multiple webkitdirectory directory>
       </label>
+    </div>
+    <div id="selectionBox" class="selection-box" hidden>
+      <p id="selectionText" class="status"></p>
+      <button id="sendSelected" class="primary" type="button">Enviar fotos selecionadas</button>
+      <button id="clearSelected" class="ghost" type="button">Limpar seleção</button>
     </div>
     <div class="bar"><span id="progress"></span></div>
     <p id="summary" class="status">Nenhuma foto na fila.</p>
@@ -145,12 +150,12 @@
         <label class="drop urgent-drop">
           <span class="drop-title">📸 Tirar foto agora</span>
           <span class="drop-sub">Abre a câmera do celular</span>
-          <input id="urgentCamera" type="file" accept="image/*" capture="environment" hidden>
+          <input id="urgentCamera" class="file-input" type="file" accept="image/*,.heic,.heif" capture="environment">
         </label>
         <label class="drop urgent-drop">
           <span class="drop-title">⚡ Escolher fotos urgentes</span>
           <span class="drop-sub">Uma ou várias, envio imediato</span>
-          <input id="urgentFiles" type="file" accept="image/*" multiple hidden>
+          <input id="urgentFiles" class="file-input" type="file" accept="image/*,.heic,.heif" multiple>
         </label>
       </div>
       <p id="urgentStatus" class="status">Ao enviar, as fotos entram no álbum ⚡ Urgente e uma proposta prioritária aparece na Agenda.</p>
@@ -179,7 +184,7 @@
   <footer>Prisma · feito para o Matheus criar sem fricção</footer>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=12"></script>
-<script src="app.js?v=12"></script>
+<script src="config.js?v=13"></script>
+<script src="app.js?v=13"></script>
 </body>
 </html>
