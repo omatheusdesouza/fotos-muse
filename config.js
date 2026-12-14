@@ -1,8 +1,10 @@
 // Configuração pública do app Prisma.
 // A chave anon/publishable é pública por desenho do Supabase: quem protege
 // os dados é o login + RLS + bucket privado. NUNCA coloque service_role aqui.
-// Enquanto supabaseAnonKey estiver vazio, o app pede a chave na primeira
-// abertura e guarda só neste aparelho (localStorage).
+// Para NENHUM aparelho pedir a chave: cole a publishable/anon entre as aspas
+// de supabaseAnonKey abaixo, uma vez, e publique. Ela é pública por desenho.
+// Enquanto estiver vazio, cada aparelho pede uma vez e salva localmente
+// (localStorage + IndexedDB + cookie), sem pedir de novo.
 window.FOTOS_CONFIG = {
   supabaseUrl: "https://rcbjckdtqpibtuntmzcg.supabase.co",
   supabaseAnonKey: "",
