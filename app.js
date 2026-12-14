@@ -233,7 +233,12 @@ function update() {
     : "Nenhuma foto na fila.";
 }
 
-async function uploadOne(file, user, album) {
+async function tagPhoto(photoId, ownerId, tags) {
+  if (!tags.length) return;
+  await sb.from("photo_tags").upsert(tags.map((tag) => ({ photo_id: photoId, owner_id: ownerId, tag })),
+    { onConflict: "photo_id,tag", ignoreDuplicates: true });
+}
+async function uploadOne(file, user, album, meta = {}) {
   const li = document.createElement("li");
   li.textContent = `${file.name}: preparando…`;
   $("queue").append(li);
@@ -244,8 +249,13 @@ async function uploadOne(file, user, album) {
     const { data: existing } = await sb.from("photos").select("id")
       .eq("owner_id", user.id).eq("sha256", hash).maybeSingle();
     if (existing) {
-      li.textContent = `${file.name}: já estava enviada, pulada`;
-      li.className = "ok"; done++; return;
+      if (meta.urgent) {
+        await sb.from("photos").update({ album: album || null, description: meta.description || null,
+          location_label: meta.location || null, status: "selected" }).eq("id", existing.id);
+        await tagPhoto(existing.id, user.id, meta.tags || []);
+      }
+      li.textContent = `${file.name}: já estava enviada${meta.urgent ? ", marcada urgente" : ", pulada"}`;
+      li.className = "ok"; done++; return existing.id;
     }
     const id = crypto.randomUUID();
     const storagePath = `${user.id}/originais/${id}.jpg`;
@@ -266,14 +276,18 @@ async function uploadOne(file, user, album) {
       original_name: file.name, size_bytes: main.blob.size,
       width: main.width, height: main.height, sha256: hash,
       taken_at: new Date(file.lastModified || Date.now()).toISOString(),
-      album: album || null
+      album: album || null,
+      description: meta.description || null,
+      location_label: meta.location || null,
+      status: meta.urgent ? "selected" : "new"
     });
     if (error) throw error;
-    li.textContent = `${file.name}: enviada`;
-    li.className = "ok"; done++;
+    await tagPhoto(id, user.id, meta.tags || []);
+    li.textContent = `${file.name}: enviada${meta.urgent ? " ⚡" : ""}`;
+    li.className = "ok"; done++; return id;
   } catch (e) {
     li.textContent = `${file.name}: erro — ${e.message || e}`;
-    li.className = "err"; failed++;
+    li.className = "err"; failed++; return null;
   } finally { update(); }
 }
 
@@ -285,22 +299,22 @@ function folderNameOf(files) {
   const rel = files.find((f) => f.webkitRelativePath)?.webkitRelativePath || "";
   return rel.split("/").filter(Boolean)[0] || "";
 }
-async function startUpload(selected, { fromFolder = false } = {}) {
+async function startUpload(selected, { fromFolder = false, meta = {} } = {}) {
   const all = [...selected];
   const files = all.filter(isImage);
   const ignored = all.length - files.length;
-  if (uploading) return;
+  if (uploading) return [];
   if (!files.length) {
     $("summary").textContent = ignored
       ? `Nenhuma foto encontrada (${ignored} arquivo(s) ignorado(s) por não serem imagem).`
       : "Nenhuma foto selecionada.";
-    return;
+    return [];
   }
   const { data } = await sb.auth.getUser();
   if (!data.user) return alert("Entre primeiro.");
   const typedAlbum = $("album").value.trim();
   const folderAlbum = fromFolder ? folderNameOf(files) : "";
-  const album = typedAlbum || folderAlbum;
+  const album = meta.album || typedAlbum || folderAlbum;
   if (fromFolder && folderAlbum && !typedAlbum) $("album").value = folderAlbum;
   uploading = true;
   done = 0; failed = 0; total = files.length;
@@ -308,12 +322,17 @@ async function startUpload(selected, { fromFolder = false } = {}) {
   if (ignored) $("summary").textContent += ` ${ignored} arquivo(s) não-imagem ignorado(s).`;
   if (album) $("summary").textContent += ` Álbum: ${album}.`;
   const queue = [...files];
+  const uploadedIds = [];
   await Promise.all(Array.from({ length: 3 }, async () => {
-    while (queue.length) await uploadOne(queue.shift(), data.user, album);
+    while (queue.length) {
+      const id = await uploadOne(queue.shift(), data.user, album, meta);
+      if (id) uploadedIds.push(id);
+    }
   }));
   uploading = false;
   $("summary").textContent += " Lote terminado.";
   loadGallery();
+  return uploadedIds;
 }
 $("files").onchange = (event) => {
   const selected = [...event.target.files];
@@ -444,6 +463,11 @@ function renderGallery() {
       deleteBtn.title = "Excluir esta foto";
       deleteBtn.setAttribute("aria-label", `Excluir ${photo.original_name || "foto"}`);
       deleteBtn.onclick = () => deletePhotos([photo], `“${photo.original_name || "sem nome"}”`);
+      if ((photo.album || "").includes("Urgente") || (photo.description || "").startsWith("[URGENTE]")) {
+        const urgentBadge = document.createElement("span");
+        urgentBadge.className = "photo-urgent"; urgentBadge.textContent = "⚡ URGENTE";
+        figure.append(urgentBadge);
+      }
       figure.append(img, deleteBtn, caption);
       grid.append(figure);
       if (photo.thumb_path) {
@@ -459,7 +483,7 @@ async function loadGallery() {
   if (!sb) return;
   $("galleryStatus").textContent = "Carregando…";
   const { data, error } = await sb.from("photos")
-    .select("id,storage_path,thumb_path,album,original_name,uploaded_at,status")
+    .select("id,storage_path,thumb_path,album,original_name,uploaded_at,status,description,location_label")
     .order("uploaded_at", { ascending: false }).limit(500);
   if (error) return ($("galleryStatus").textContent = `Erro: ${error.message}`);
   galleryPhotos = data;
@@ -534,16 +558,18 @@ const FORMAT_LABEL = { carousel: "Carrossel", reel: "Reels", story: "Story", sin
 const STATUS_LABEL = { proposed: "Aguardando você", approved: "Aprovado", rejected: "Recusado", published: "Publicado" };
 
 function switchTab(which) {
-  const fotos = which === "fotos";
-  $("panelFotos").hidden = !fotos;
-  $("panelAutorizacoes").hidden = fotos;
-  $("tabFotos").classList.toggle("active", fotos);
-  $("tabAutorizacoes").classList.toggle("active", !fotos);
-  $("tabFotos").setAttribute("aria-selected", fotos);
-  $("tabAutorizacoes").setAttribute("aria-selected", !fotos);
-  if (!fotos) loadDrafts();
+  for (const name of ["fotos", "urgente", "autorizacoes"]) {
+    const panel = name === "fotos" ? $("panelFotos") : name === "urgente" ? $("panelUrgente") : $("panelAutorizacoes");
+    const tab = name === "fotos" ? $("tabFotos") : name === "urgente" ? $("tabUrgente") : $("tabAutorizacoes");
+    panel.hidden = which !== name;
+    tab.classList.toggle("active", which === name);
+    tab.setAttribute("aria-selected", which === name);
+  }
+  if (which === "autorizacoes") loadDrafts();
+  if (which === "urgente") $("urgentLocation").focus({ preventScroll: true });
 }
 $("tabFotos").onclick = () => switchTab("fotos");
+$("tabUrgente").onclick = () => switchTab("urgente");
 $("tabAutorizacoes").onclick = () => switchTab("autorizacoes");
 $("refreshDrafts").onclick = loadDrafts;
 
@@ -568,19 +594,24 @@ async function decideDraft(draft, status, note, buttons) {
   loadDrafts();
 }
 
+function isUrgentDraft(draft) {
+  return draft.metrics?.urgent === true || draft.metrics?.priority === "urgent" || (draft.title || "").startsWith("⚡");
+}
 function draftCard(draft, photoMap) {
   const card = document.createElement("article");
-  card.className = "draft";
+  card.className = `draft${isUrgentDraft(draft) ? " urgent" : ""}`;
   const top = document.createElement("div"); top.className = "draft-top";
   const head = document.createElement("div");
   const title = document.createElement("h3");
   title.textContent = draft.title || FORMAT_LABEL[draft.format] || "Publicação";
   const meta = document.createElement("p"); meta.className = "draft-meta";
-  meta.textContent = `${FORMAT_LABEL[draft.format] || draft.format} · ${fmtWhen(draft.scheduled_for)}`;
+  meta.textContent = `${FORMAT_LABEL[draft.format] || draft.format} · ${fmtWhen(draft.scheduled_for)}${draft.metrics?.location ? ` · ${draft.metrics.location}` : ""}`;
   head.append(title, meta);
   const pill = document.createElement("span");
   pill.className = `pill ${draft.status}`;
-  pill.textContent = STATUS_LABEL[draft.status] || draft.status;
+  pill.textContent = isUrgentDraft(draft) && draft.status === "proposed"
+    ? "⚡ Urgente" : (STATUS_LABEL[draft.status] || draft.status);
+  if (isUrgentDraft(draft) && draft.status === "proposed") pill.classList.add("urgent");
   top.append(head, pill);
   card.append(top);
 
@@ -640,8 +671,13 @@ async function loadDrafts() {
     .select("id,format,title,caption,hashtags,photo_ids,scheduled_for,status,published_url,metrics,created_at,updated_at")
     .order("created_at", { ascending: false }).limit(100);
   if (error) return ($("draftsStatus").textContent = `Erro ao carregar autorizações: ${error.message}`);
-  const pending = data.filter((d) => d.status === "proposed");
-  const history = data.filter((d) => d.status !== "proposed");
+  const byPriority = (a, b) =>
+    Number(isUrgentDraft(b)) - Number(isUrgentDraft(a)) ||
+    new Date(a.scheduled_for || a.created_at) - new Date(b.scheduled_for || b.created_at);
+  const pending = data.filter((d) => d.status === "proposed").sort(byPriority);
+  const agenda = data.filter((d) => d.status === "approved")
+    .sort((a, b) => new Date(a.scheduled_for || a.created_at) - new Date(b.scheduled_for || b.created_at));
+  const history = data.filter((d) => d.status === "rejected" || d.status === "published");
   const badge = $("pendingBadge");
   badge.hidden = pending.length === 0;
   badge.textContent = pending.length;
@@ -660,6 +696,9 @@ async function loadDrafts() {
   const pendingBox = $("draftsPending"); pendingBox.innerHTML = "";
   if (!pending.length) pendingBox.innerHTML = '<p class="empty">Quando o Muse propor uma publicação, ela aparece aqui para você aprovar ou recusar.</p>';
   for (const d of pending) pendingBox.append(draftCard(d, photoMap));
+  const agendaBox = $("draftsAgenda"); agendaBox.innerHTML = "";
+  if (!agenda.length) agendaBox.innerHTML = '<p class="empty">Nenhuma publicação aprovada aguardando horário. Aprove uma proposta acima e ela entra na agenda.</p>';
+  for (const d of agenda) agendaBox.append(draftCard(d, photoMap));
   const historyBox = $("draftsHistory"); historyBox.innerHTML = "";
   if (!history.length) historyBox.innerHTML = '<p class="empty">Nada no histórico ainda.</p>';
   for (const d of history) historyBox.append(draftCard(d, photoMap));
@@ -712,3 +751,43 @@ $("createAlbum").onclick = () => {
 $("newAlbum").addEventListener("keydown", (event) => {
   if (event.key === "Enter") { event.preventDefault(); $("createAlbum").click(); }
 });
+
+// ---- Urgente em tempo real ----
+async function startUrgentUpload(selected) {
+  const files = [...selected].filter(isImage);
+  if (!files.length) return ($("urgentStatus").textContent = "Escolha uma foto para enviar urgente.");
+  const location = $("urgentLocation").value.trim();
+  const context = $("urgentContext").value.trim();
+  const format = $("urgentFormat").value;
+  const deadlineMinutes = Number($("urgentDeadline").value || 0);
+  const scheduled = new Date(Date.now() + deadlineMinutes * 60000);
+  $("urgentStatus").textContent = "Enviando agora e marcando como urgente…";
+  const ids = await startUpload(files, { meta: {
+    urgent: true, album: "⚡ Urgente", location,
+    description: `[URGENTE] ${context || "Foto em tempo real para edição e postagem rápida."}${location ? ` Local: ${location}.` : ""}`,
+    tags: ["urgente", "tempo-real"],
+  }});
+  if (!ids.length) return ($("urgentStatus").textContent = "Não consegui enviar. Confira a fila na aba Fotos e tente de novo.");
+  const { data: userData } = await sb.auth.getUser();
+  const { error } = await sb.from("instagram_drafts").insert({
+    owner_id: userData.user.id, format,
+    title: `⚡ Urgente${location ? ` · ${location}` : ""}`,
+    caption: context || "Foto em tempo real — Muse, edite e proponha a legenda final.",
+    hashtags: [], photo_ids: ids.slice(0, 20),
+    scheduled_for: scheduled.toISOString(), status: "proposed",
+    metrics: { urgent: true, priority: "urgent", source: "prisma-urgent", needs_edit: true,
+      location, context, requested_at: new Date().toISOString(), deadline_minutes: deadlineMinutes },
+  });
+  if (error) {
+    $("urgentStatus").textContent = `Fotos enviadas e marcadas urgentes, mas a proposta não entrou na Agenda: ${error.message}`;
+    return;
+  }
+  $("urgentStatus").textContent = "⚡ Enviado! Proposta urgente criada no topo da Agenda para aprovação rápida.";
+  await loadDrafts();
+  switchTab("autorizacoes");
+}
+$("urgentCamera").onchange = (event) => { const f = [...event.target.files]; event.target.value = ""; startUrgentUpload(f); };
+$("urgentFiles").onchange = (event) => { const f = [...event.target.files]; event.target.value = ""; startUrgentUpload(f); };
+// Atualização quase em tempo real de propostas/agenda quando o app está aberto.
+setInterval(() => { if (sb && !document.hidden && !$("app").hidden) loadDrafts(); }, 30000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && sb && !$("app").hidden) loadDrafts(); });
