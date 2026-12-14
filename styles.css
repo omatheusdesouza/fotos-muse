@@ -141,3 +141,8 @@ button.small{width:auto}
 .refresh-app{width:auto;min-height:46px;margin:16px auto 2px;padding:11px 20px;border-radius:99px;background:rgba(129,140,248,.16);color:#e6eaff;border:1px solid var(--line);backdrop-filter:blur(10px);box-shadow:0 10px 28px rgba(99,102,241,.28)}
 .refresh-app:active{transform:scale(.97)}
 .refresh-app:disabled{opacity:.65}
+
+/* criar pasta/álbum */
+.create-album{display:grid;grid-template-columns:1fr auto;gap:9px;align-items:center}
+.create-album button{width:auto;white-space:nowrap}
+@media (max-width:520px){.create-album{grid-template-columns:1fr}.create-album button{width:100%}}
