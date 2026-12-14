@@ -164,3 +164,10 @@ button.small{width:auto}
 .pill.urgent{color:#fff;background:linear-gradient(100deg,#f43f5e,#fb923c);border:0}
 .photo-urgent{position:absolute;top:7px;left:7px;padding:5px 8px;border-radius:99px;background:#f43f5e;color:#fff;font-size:11px;font-weight:800}
 @media(max-width:560px){.urgent-grid{grid-template-columns:1fr}.schedule-plan div{display:block}.schedule-plan span{display:block;text-align:left;margin-top:3px}.tab{font-size:14px;padding:10px 4px}}
+
+/* iOS PWA: input não pode ser display:none/hidden, senão o change pode não disparar */
+.file-input{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+.drop{position:relative}
+.selection-box{margin:16px 0;padding:16px;border:1px solid rgba(125,211,252,.45);border-radius:20px;background:rgba(8,47,73,.35)}
+.selection-box button{width:100%;margin-top:10px}
+#summary{font-weight:700}
