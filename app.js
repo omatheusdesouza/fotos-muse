@@ -13,6 +13,7 @@ if (hasAuthCallback && !anonKey()) {
 }
 let sb = null;
 let done = 0, failed = 0, total = 0, uploading = false;
+let galleryPhotos = [];
 
 function cookieKey() {
   const m = document.cookie.match(/(?:^|; )fotos-muse-anon-key=([^;]*)/);
@@ -274,16 +275,36 @@ async function uploadOne(file, user, album) {
   } finally { update(); }
 }
 
-$("files").onchange = async (event) => {
-  const files = [...event.target.files];
-  event.target.value = "";
-  if (!files.length || uploading) return;
+const IMAGE_EXT = /\.(jpe?g|png|webp|heic|heif|gif|avif|bmp|tiff?)$/i;
+function isImage(file) {
+  return (file.type && file.type.startsWith("image/")) || IMAGE_EXT.test(file.name || "");
+}
+function folderNameOf(files) {
+  const rel = files.find((f) => f.webkitRelativePath)?.webkitRelativePath || "";
+  return rel.split("/").filter(Boolean)[0] || "";
+}
+async function startUpload(selected, { fromFolder = false } = {}) {
+  const all = [...selected];
+  const files = all.filter(isImage);
+  const ignored = all.length - files.length;
+  if (uploading) return;
+  if (!files.length) {
+    $("summary").textContent = ignored
+      ? `Nenhuma foto encontrada (${ignored} arquivo(s) ignorado(s) por não serem imagem).`
+      : "Nenhuma foto selecionada.";
+    return;
+  }
   const { data } = await sb.auth.getUser();
   if (!data.user) return alert("Entre primeiro.");
+  const typedAlbum = $("album").value.trim();
+  const folderAlbum = fromFolder ? folderNameOf(files) : "";
+  const album = typedAlbum || folderAlbum;
+  if (fromFolder && folderAlbum && !typedAlbum) $("album").value = folderAlbum;
   uploading = true;
   done = 0; failed = 0; total = files.length;
   $("queue").innerHTML = ""; update();
-  const album = $("album").value.trim();
+  if (ignored) $("summary").textContent += ` ${ignored} arquivo(s) não-imagem ignorado(s).`;
+  if (album) $("summary").textContent += ` Álbum: ${album}.`;
   const queue = [...files];
   await Promise.all(Array.from({ length: 3 }, async () => {
     while (queue.length) await uploadOne(queue.shift(), data.user, album);
@@ -291,35 +312,102 @@ $("files").onchange = async (event) => {
   uploading = false;
   $("summary").textContent += " Lote terminado.";
   loadGallery();
+}
+$("files").onchange = (event) => {
+  const selected = [...event.target.files];
+  event.target.value = "";
+  startUpload(selected);
+};
+const folderInput = $("folderFiles");
+const folderSupported = folderInput && "webkitdirectory" in folderInput;
+if (!folderSupported) {
+  // iPhone/Safari sem seleção de pasta: cai para escolher vários arquivos.
+  $("folderHint").textContent = "No iPhone, selecione várias fotos de uma vez";
+  $("folderDrop").addEventListener("click", (event) => {
+    event.preventDefault();
+    $("files").click();
+  });
+}
+folderInput.onchange = (event) => {
+  const selected = [...event.target.files];
+  event.target.value = "";
+  startUpload(selected, { fromFolder: true });
 };
 
+function albumLabel(photo) { return (photo.album || "").trim() || "Sem álbum"; }
+function renderGallery() {
+  const filter = $("albumFilter").value || "__all__";
+  const visible = filter === "__all__"
+    ? galleryPhotos
+    : galleryPhotos.filter((p) => albumLabel(p) === filter);
+  $("galleryStatus").textContent = galleryPhotos.length
+    ? (filter === "__all__"
+        ? `Mostrando ${galleryPhotos.length} foto(s), agrupadas por álbum.`
+        : `${visible.length} foto(s) em “${filter}”.`)
+    : "Nenhuma foto ainda. Envie o primeiro lote acima.";
+  const gallery = $("gallery");
+  gallery.innerHTML = "";
+  const groups = new Map();
+  for (const photo of visible) {
+    const key = albumLabel(photo);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(photo);
+  }
+  for (const [album, photos] of groups) {
+    const section = document.createElement("section");
+    section.className = "album-group";
+    const title = document.createElement("h3");
+    title.textContent = album;
+    const count = document.createElement("span");
+    count.className = "album-count";
+    count.textContent = `${photos.length} foto(s)`;
+    title.append(count);
+    const grid = document.createElement("div");
+    grid.className = "album-grid";
+    for (const photo of photos) {
+      const figure = document.createElement("figure");
+      const img = document.createElement("img");
+      img.alt = photo.original_name || "foto";
+      img.loading = "lazy";
+      const caption = document.createElement("figcaption");
+      caption.textContent = [photo.original_name, photo.status].filter(Boolean).join(" · ");
+      figure.append(img, caption);
+      grid.append(figure);
+      if (photo.thumb_path) {
+        sb.storage.from("fotos").createSignedUrl(photo.thumb_path, 3600)
+          .then(({ data: signed }) => { if (signed?.signedUrl) img.src = signed.signedUrl; });
+      }
+    }
+    section.append(title, grid);
+    gallery.append(section);
+  }
+}
 async function loadGallery() {
   if (!sb) return;
   $("galleryStatus").textContent = "Carregando…";
   const { data, error } = await sb.from("photos")
     .select("id,thumb_path,album,original_name,uploaded_at,status")
-    .order("uploaded_at", { ascending: false }).limit(60);
+    .order("uploaded_at", { ascending: false }).limit(500);
   if (error) return ($("galleryStatus").textContent = `Erro: ${error.message}`);
-  $("galleryStatus").textContent = data.length
-    ? `Mostrando ${data.length} foto(s) mais recentes.`
-    : "Nenhuma foto ainda. Envie o primeiro lote acima.";
-  const gallery = $("gallery");
-  gallery.innerHTML = "";
-  for (const photo of data) {
-    const figure = document.createElement("figure");
-    const img = document.createElement("img");
-    img.alt = photo.original_name || "foto";
-    img.loading = "lazy";
-    const caption = document.createElement("figcaption");
-    caption.textContent = [photo.album, photo.status].filter(Boolean).join(" · ");
-    figure.append(img, caption);
-    gallery.append(figure);
-    if (photo.thumb_path) {
-      sb.storage.from("fotos").createSignedUrl(photo.thumb_path, 3600)
-        .then(({ data: signed }) => { if (signed?.signedUrl) img.src = signed.signedUrl; });
-    }
+  galleryPhotos = data;
+  const albums = [...new Set(data.map(albumLabel))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  const select = $("albumFilter");
+  const current = select.value;
+  select.innerHTML = "";
+  const allOption = document.createElement("option");
+  allOption.value = "__all__";
+  allOption.textContent = "Todos os álbuns";
+  select.append(allOption);
+  for (const album of albums) {
+    const option = document.createElement("option");
+    option.value = album;
+    option.textContent = album;
+    select.append(option);
   }
+  select.value = [...select.options].some((o) => o.value === current) ? current : "__all__";
+  renderGallery();
 }
+$("albumFilter").onchange = renderGallery;
 
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js").catch(() => {});
