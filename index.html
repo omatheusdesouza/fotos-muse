@@ -3,57 +3,89 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#101418">
-<title>Fotos do Matheus</title>
+<meta name="theme-color" content="#05070d">
+<meta name="description" content="Prisma — suas fotos, refratadas em conteúdo. Envie 100+ fotos e o Muse organiza seu Instagram com sua aprovação.">
+<title>Prisma</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=4">
 </head>
 <body>
+<div class="aurora" aria-hidden="true"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="grid"></span></div>
 <main>
-  <h1>Fotos do Matheus</h1>
-  <p>Envie 100 fotos ou mais de uma vez. Elas são comprimidas no aparelho e guardadas privadas para o Muse organizar seu Instagram, sempre com sua aprovação antes de postar.</p>
+  <header class="hero">
+    <div class="logo" aria-hidden="true">
+      <svg viewBox="0 0 64 64" fill="none">
+        <defs>
+          <linearGradient id="beam" x1="0" y1="0" x2="64" y2="64">
+            <stop offset="0" stop-color="#22d3ee"/><stop offset=".35" stop-color="#818cf8"/>
+            <stop offset=".65" stop-color="#e879f9"/><stop offset="1" stop-color="#fbbf24"/>
+          </linearGradient>
+        </defs>
+        <path d="M32 8 L56 50 H8 Z" stroke="url(#beam)" stroke-width="3.5" stroke-linejoin="round" fill="rgba(129,140,248,.08)"/>
+        <path d="M32 8 L32 50 M32 29 L56 50 M32 29 L8 50" stroke="url(#beam)" stroke-width="1.6" opacity=".65"/>
+        <circle cx="32" cy="29" r="3.2" fill="#fff"/>
+      </svg>
+    </div>
+    <h1>Prisma</h1>
+    <p class="tagline">Suas fotos, refratadas em conteúdo.</p>
+    <p class="sub">Envie <strong>100 fotos ou mais</strong> de uma vez. Elas são comprimidas no aparelho e guardadas privadas para o Muse organizar seu Instagram — sempre com sua aprovação antes de postar.</p>
+    <div class="chips" aria-hidden="true">
+      <span>100+ fotos por lote</span><span>Privado por padrão</span><span>Carrossel · Reels · Story</span>
+    </div>
+  </header>
 
-  <section id="setup" hidden>
+  <section id="setup" class="card" hidden>
     <h2>Primeira configuração</h2>
     <p>Cole a chave pública (anon/publishable) do projeto Supabase <strong>fotos-muse</strong>. Ela fica salva só neste aparelho. Nunca cole a chave <em>service_role</em>.</p>
     <input id="anonKey" type="text" placeholder="Chave pública anon/publishable" autocomplete="off">
-    <button id="saveKey">Salvar e continuar</button>
-    <p id="setupStatus"></p>
+    <button id="saveKey" class="primary">Salvar e continuar</button>
+    <p id="setupStatus" class="status"></p>
   </section>
 
-  <section id="auth" hidden>
+  <section id="auth" class="card" hidden>
     <h2>Entrar ou criar conta</h2>
     <input id="email" type="email" placeholder="Seu e-mail" autocomplete="email">
     <input id="password" type="password" placeholder="Senha" autocomplete="current-password">
     <input id="passwordConfirm" type="password" placeholder="Confirme a senha (só ao criar conta)" autocomplete="new-password">
-    <button id="loginPassword">Entrar com senha</button>
+    <button id="loginPassword" class="primary">Entrar com senha</button>
     <button id="signupPassword" class="secondary">Criar conta com e-mail e senha</button>
-    <button id="loginOtp" class="secondary">Receber link mágico por e-mail</button>
-    <p>Primeira vez? Crie uma senha nova só para este app, com pelo menos 8 caracteres, e guarde no seu gerenciador de senhas.</p>
-    <p id="authStatus"></p>
+    <button id="loginOtp" class="ghost">Receber link mágico por e-mail</button>
+    <p class="hint">Primeira vez? Crie uma senha nova só para este app, com pelo menos 8 caracteres, e guarde no seu gerenciador de senhas.</p>
+    <p id="authStatus" class="status"></p>
   </section>
 
-  <section id="app" hidden>
-    <p id="who"></p>
-    <button id="logout" class="secondary">Sair</button>
-    <label>Álbum ou tema
+  <section id="app" class="card" hidden>
+    <div class="app-head">
+      <p id="who"></p>
+      <button id="logout" class="ghost small">Sair</button>
+    </div>
+    <label class="field">Álbum ou tema
       <input id="album" placeholder="Ex.: piscina, família, jiu-jitsu">
     </label>
-    <label class="drop">Toque para escolher fotos (pode ser 100+)
+    <label class="drop">
+      <span class="drop-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0 4 4m-4-4L8 8"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+      </span>
+      <span class="drop-title">Toque para escolher fotos</span>
+      <span class="drop-sub">Pode ser 100+ de uma vez · compressão automática</span>
       <input id="files" type="file" accept="image/*" multiple hidden>
     </label>
     <div class="bar"><span id="progress"></span></div>
-    <p id="summary">Nenhuma foto na fila.</p>
+    <p id="summary" class="status">Nenhuma foto na fila.</p>
     <ul id="queue"></ul>
-    <h2>Suas fotos enviadas</h2>
-    <button id="refresh" class="secondary">Atualizar lista</button>
-    <p id="galleryStatus"></p>
+    <div class="gallery-head">
+      <h2>Suas fotos enviadas</h2>
+      <button id="refresh" class="ghost small">Atualizar</button>
+    </div>
+    <p id="galleryStatus" class="status"></p>
     <div id="gallery"></div>
   </section>
+
+  <footer>Prisma · feito para o Matheus criar sem fricção</footer>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=3"></script>
-<script src="app.js?v=3"></script>
+<script src="config.js?v=4"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>
