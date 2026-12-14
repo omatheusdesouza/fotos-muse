@@ -94,13 +94,53 @@ $("saveKey").onclick = () => {
   else $("setupStatus").textContent = "Não consegui iniciar. Confira a chave e recarregue.";
 };
 
+function validEmail() {
+  const email = $("email").value.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    $("authStatus").textContent = "Preencha um e-mail válido.";
+    return "";
+  }
+  return email;
+}
 $("loginPassword").onclick = async () => {
-  const { error } = await sb.auth.signInWithPassword({
-    email: $("email").value.trim(),
-    password: $("password").value
-  });
-  $("authStatus").textContent = error ? error.message : "Entrando…";
+  const email = validEmail();
+  if (!email) return;
+  if (!$("password").value) return ($("authStatus").textContent = "Preencha sua senha.");
+  $("authStatus").textContent = "Entrando…";
+  const { error } = await sb.auth.signInWithPassword({ email, password: $("password").value });
+  $("authStatus").textContent = error
+    ? `Não entrou: ${error.message}. Se ainda não tem conta, crie abaixo; se esqueceu a senha, use o link mágico.`
+    : "Entrando…";
   if (!error) refreshSession();
+};
+$("signupPassword").onclick = async () => {
+  const email = validEmail();
+  if (!email) return;
+  const password = $("password").value;
+  if (password.length < 8) return ($("authStatus").textContent = "Crie uma senha com pelo menos 8 caracteres.");
+  if (password !== $("passwordConfirm").value) return ($("authStatus").textContent = "As senhas não conferem. Digite a mesma senha nos dois campos.");
+  $("authStatus").textContent = "Criando sua conta…";
+  const { data, error } = await sb.auth.signUp({
+    email,
+    password,
+    options: { emailRedirectTo: APP_URL }
+  });
+  if (error) {
+    $("authStatus").textContent = /already|registered|exists/i.test(error.message)
+      ? "Este e-mail já tem conta. Use Entrar com senha ou o link mágico."
+      : `Não consegui criar: ${error.message}`;
+    return;
+  }
+  // Com confirmação de e-mail ativa, o Supabase pode não devolver sessão.
+  // identities vazio também indica e-mail já cadastrado (resposta anti-enumeração).
+  if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+    $("authStatus").textContent = "Este e-mail já tem conta. Use Entrar com senha ou o link mágico.";
+  } else if (data.session) {
+    $("authStatus").textContent = "Conta criada. Entrando…";
+    refreshSession();
+  } else {
+    $("authStatus").textContent = "Conta criada. Confira seu e-mail e toque no link de confirmação; ele volta para este app. Depois entre com e-mail e senha.";
+  }
 };
 $("loginOtp").onclick = async () => {
   const email = $("email").value.trim();
