@@ -8,7 +8,7 @@
 <title>Prisma</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="styles.css?v=7">
+<link rel="stylesheet" href="styles.css?v=8">
 </head>
 <body>
 <div class="aurora" aria-hidden="true"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="grid"></span></div>
@@ -68,14 +68,24 @@
     <label class="field">Álbum ou tema
       <input id="album" placeholder="Ex.: piscina, família, jiu-jitsu">
     </label>
-    <label class="drop">
-      <span class="drop-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0 4 4m-4-4L8 8"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
-      </span>
-      <span class="drop-title">Toque para escolher fotos</span>
-      <span class="drop-sub">Pode ser 100+ de uma vez · compressão automática</span>
-      <input id="files" type="file" accept="image/*" multiple hidden>
-    </label>
+    <div class="upload-options">
+      <label class="drop">
+        <span class="drop-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0 4 4m-4-4L8 8"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+        </span>
+        <span class="drop-title">Escolher fotos</span>
+        <span class="drop-sub">100+ de uma vez · compressão automática</span>
+        <input id="files" type="file" accept="image/*" multiple hidden>
+      </label>
+      <label class="drop folder-drop" id="folderDrop">
+        <span class="drop-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M12 17v-6m0 0-2.5 2.5M12 11l2.5 2.5"/></svg>
+        </span>
+        <span class="drop-title">Enviar pasta inteira</span>
+        <span class="drop-sub" id="folderHint">O nome da pasta vira o álbum</span>
+        <input id="folderFiles" type="file" accept="image/*" multiple webkitdirectory directory hidden>
+      </label>
+    </div>
     <div class="bar"><span id="progress"></span></div>
     <p id="summary" class="status">Nenhuma foto na fila.</p>
     <ul id="queue"></ul>
@@ -83,6 +93,9 @@
       <h2>Suas fotos enviadas</h2>
       <button id="refresh" class="ghost small">Atualizar</button>
     </div>
+    <label class="field album-filter">Filtrar por álbum
+      <select id="albumFilter"><option value="__all__">Todos os álbuns</option></select>
+    </label>
     <p id="galleryStatus" class="status"></p>
     <div id="gallery"></div>
     </div>
@@ -102,7 +115,7 @@
   <footer>Prisma · feito para o Matheus criar sem fricção</footer>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=7"></script>
-<script src="app.js?v=7"></script>
+<script src="config.js?v=8"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>
