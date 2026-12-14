@@ -14,9 +14,51 @@ if (hasAuthCallback && !anonKey()) {
 let sb = null;
 let done = 0, failed = 0, total = 0, uploading = false;
 
-function anonKey() {
-  return cfg.supabaseAnonKey || localStorage.getItem(KEY_STORAGE) || "";
+function cookieKey() {
+  const m = document.cookie.match(/(?:^|; )fotos-muse-anon-key=([^;]*)/);
+  return m ? decodeURIComponent(m[1]) : "";
 }
+function anonKey() {
+  return cfg.supabaseAnonKey || localStorage.getItem(KEY_STORAGE) || cookieKey() || "";
+}
+function persistKey(key) {
+  try { localStorage.setItem(KEY_STORAGE, key); } catch {}
+  try { document.cookie = `${KEY_STORAGE}=${encodeURIComponent(key)}; Max-Age=31536000; Path=/fotos-muse/; SameSite=Lax; Secure`; } catch {}
+  // IndexedDB: segunda cópia, sobrevive melhor no PWA do iPhone.
+  try {
+    const req = indexedDB.open("prisma-config", 1);
+    req.onupgradeneeded = () => req.result.createObjectStore("kv");
+    req.onsuccess = () => { try { req.result.transaction("kv", "readwrite").objectStore("kv").put(key, KEY_STORAGE); } catch {} };
+  } catch {}
+  if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
+}
+function restoreKeyFromIndexedDB() {
+  return new Promise((resolve) => {
+    if (anonKey()) { persistKey(anonKey()); return resolve(anonKey()); }
+    try {
+      const req = indexedDB.open("prisma-config", 1);
+      req.onupgradeneeded = () => req.result.createObjectStore("kv");
+      req.onerror = () => resolve("");
+      req.onsuccess = () => {
+        try {
+          const get = req.result.transaction("kv").objectStore("kv").get(KEY_STORAGE);
+          get.onsuccess = () => { const k = get.result || ""; if (k) persistKey(k); resolve(k); };
+          get.onerror = () => resolve("");
+        } catch { resolve(""); }
+      };
+    } catch { resolve(""); }
+  });
+}
+// Transferência computador -> celular: link com a chave PÚBLICA no hash.
+// O app salva, limpa o endereço e nunca pede de novo neste aparelho.
+(function importKeyFromLink() {
+  const h = new URLSearchParams(location.hash.replace(/^#/, ""));
+  const k = (h.get("prismaKey") || "").trim();
+  if (k.length >= 20 && !k.includes("service_role")) {
+    persistKey(k);
+    history.replaceState(null, "", APP_URL);
+  }
+})();
 function initClient() {
   const key = anonKey();
   if (!cfg.supabaseUrl || !key || !window.supabase) return false;
@@ -86,7 +128,7 @@ $("saveKey").onclick = () => {
   const key = $("anonKey").value.trim();
   if (key.length < 20) return ($("setupStatus").textContent = "Chave muito curta, confira se copiou inteira.");
   if (key.includes("service_role")) return ($("setupStatus").textContent = "Essa é a chave secreta. Cole só a pública anon/publishable.");
-  localStorage.setItem(KEY_STORAGE, key);
+  persistKey(key);
   const pending = sessionStorage.getItem(PENDING_CALLBACK);
   if (pending && !location.hash && !location.search) {
     history.replaceState(null, "", APP_URL.replace(/\/$/, "") + "/" + pending.replace(/^\//, ""));
@@ -155,6 +197,13 @@ $("loginOtp").onclick = async () => {
     ? `Não consegui enviar: ${error.message}`
     : "Link enviado. Abra o e-mail e toque no link neste mesmo aparelho/navegador. Ele volta para esta página já conectado.";
 };
+$("shareKeyLink") && ($("shareKeyLink").onclick = async () => {
+  const key = anonKey();
+  if (!key) return;
+  const link = `${APP_URL}#prismaKey=${encodeURIComponent(key)}`;
+  try { await navigator.clipboard.writeText(link); $("who").textContent += " · link do celular copiado"; }
+  catch { prompt("Copie o link e abra no celular (chave pública):", link); }
+});
 $("logout").onclick = async () => { await sb.auth.signOut(); refreshSession(); };
 $("refresh").onclick = loadGallery;
 
@@ -277,6 +326,7 @@ if ("serviceWorker" in navigator) {
 }
 let booted = false;
 async function boot() {
+  await restoreKeyFromIndexedDB();
   if (!sb && !initClient()) return refreshSession();
   if (await handleAuthCallback()) await refreshSession();
   if (!booted) {
