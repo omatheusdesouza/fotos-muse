@@ -146,3 +146,21 @@ button.small{width:auto}
 .create-album{display:grid;grid-template-columns:1fr auto;gap:9px;align-items:center}
 .create-album button{width:auto;white-space:nowrap}
 @media (max-width:520px){.create-album{grid-template-columns:1fr}.create-album button{width:100%}}
+
+/* urgente + agenda */
+.tabs{grid-template-columns:1fr 1fr 1fr}
+.urgent-tab{color:#fecdd3}
+.urgent-hero{display:flex;gap:13px;align-items:flex-start;padding:18px;border-radius:20px;border:1px solid rgba(244,63,94,.5);background:linear-gradient(120deg,rgba(244,63,94,.2),rgba(251,191,36,.1));margin-bottom:16px}
+.urgent-hero h2{margin:0}.urgent-hero p{margin:5px 0 0}
+.live-dot{flex:none;width:14px;height:14px;margin-top:7px;border-radius:50%;background:#fb7185;box-shadow:0 0 0 0 rgba(251,113,133,.65);animation:pulse 1.5s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 12px rgba(251,113,133,0)}100%{box-shadow:0 0 0 0 rgba(251,113,133,0)}}
+.urgent-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.urgent-grid select{width:100%;min-height:52px;padding:14px 12px;border-radius:16px;font-size:16px;font-family:inherit;margin:7px 0;background:rgba(5,8,18,.72);color:var(--ink);border:1px solid var(--line);text-transform:none;letter-spacing:normal;font-weight:400}
+.urgent-drop{background:linear-gradient(rgba(32,8,18,.9),rgba(32,8,18,.9)) padding-box,linear-gradient(100deg,#f43f5e,#fbbf24,#e879f9) border-box}
+.schedule-plan{display:grid;gap:8px;margin:14px 0}
+.schedule-plan div{display:flex;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:15px;background:rgba(5,8,18,.55);border:1px solid var(--line);font-size:13.5px}
+.schedule-plan span{color:var(--muted);text-align:right}
+.draft.urgent{border-color:rgba(244,63,94,.75);box-shadow:0 0 0 1px rgba(244,63,94,.25),0 14px 38px rgba(244,63,94,.16)}
+.pill.urgent{color:#fff;background:linear-gradient(100deg,#f43f5e,#fb923c);border:0}
+.photo-urgent{position:absolute;top:7px;left:7px;padding:5px 8px;border-radius:99px;background:#f43f5e;color:#fff;font-size:11px;font-weight:800}
+@media(max-width:560px){.urgent-grid{grid-template-columns:1fr}.schedule-plan div{display:block}.schedule-plan span{display:block;text-align:left;margin-top:3px}.tab{font-size:14px;padding:10px 4px}}
