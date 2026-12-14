@@ -76,6 +76,7 @@ async function refreshSession() {
     $("who").textContent = `Conectado como ${data.session.user.email}`;
     show("app");
     loadGallery();
+    loadDrafts();
   } else {
     show("auth");
   }
@@ -286,3 +287,140 @@ async function boot() {
   }
 }
 boot();
+
+
+// ---- Autorizações de publicação (instagram_drafts) ----
+const FORMAT_LABEL = { carousel: "Carrossel", reel: "Reels", story: "Story", single: "Foto única" };
+const STATUS_LABEL = { proposed: "Aguardando você", approved: "Aprovado", rejected: "Recusado", published: "Publicado" };
+
+function switchTab(which) {
+  const fotos = which === "fotos";
+  $("panelFotos").hidden = !fotos;
+  $("panelAutorizacoes").hidden = fotos;
+  $("tabFotos").classList.toggle("active", fotos);
+  $("tabAutorizacoes").classList.toggle("active", !fotos);
+  $("tabFotos").setAttribute("aria-selected", fotos);
+  $("tabAutorizacoes").setAttribute("aria-selected", !fotos);
+  if (!fotos) loadDrafts();
+}
+$("tabFotos").onclick = () => switchTab("fotos");
+$("tabAutorizacoes").onclick = () => switchTab("autorizacoes");
+$("refreshDrafts").onclick = loadDrafts;
+
+function fmtWhen(iso) {
+  if (!iso) return "horário a combinar";
+  return new Intl.DateTimeFormat("pt-BR", { weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+}
+
+async function decideDraft(draft, status, note, buttons) {
+  buttons.forEach((b) => (b.disabled = true));
+  const metrics = { ...(draft.metrics || {}), decision_note: note || "", decided_at: new Date().toISOString() };
+  const { error } = await sb.from("instagram_drafts")
+    .update({ status, metrics, updated_at: new Date().toISOString() }).eq("id", draft.id);
+  if (error) {
+    $("draftsStatus").textContent = `Não consegui salvar: ${error.message}`;
+    buttons.forEach((b) => (b.disabled = false));
+    return;
+  }
+  $("draftsStatus").textContent = status === "approved"
+    ? "Aprovado. O Muse só posta depois desta autorização."
+    : "Recusado. O Muse não posta e pode propor outra versão.";
+  loadDrafts();
+}
+
+function draftCard(draft, photoMap) {
+  const card = document.createElement("article");
+  card.className = "draft";
+  const top = document.createElement("div"); top.className = "draft-top";
+  const head = document.createElement("div");
+  const title = document.createElement("h3");
+  title.textContent = draft.title || FORMAT_LABEL[draft.format] || "Publicação";
+  const meta = document.createElement("p"); meta.className = "draft-meta";
+  meta.textContent = `${FORMAT_LABEL[draft.format] || draft.format} · ${fmtWhen(draft.scheduled_for)}`;
+  head.append(title, meta);
+  const pill = document.createElement("span");
+  pill.className = `pill ${draft.status}`;
+  pill.textContent = STATUS_LABEL[draft.status] || draft.status;
+  top.append(head, pill);
+  card.append(top);
+
+  const strip = document.createElement("div"); strip.className = "draft-photos";
+  for (const id of draft.photo_ids || []) {
+    const photo = photoMap.get(id);
+    const img = document.createElement("img");
+    img.alt = photo?.original_name || "foto da proposta";
+    img.loading = "lazy";
+    strip.append(img);
+    const path = photo?.thumb_path || photo?.storage_path;
+    if (path) sb.storage.from("fotos").createSignedUrl(path, 3600)
+      .then(({ data }) => { if (data?.signedUrl) img.src = data.signedUrl; });
+  }
+  if (strip.children.length) card.append(strip);
+
+  if (draft.caption) {
+    const cap = document.createElement("p"); cap.className = "draft-caption";
+    cap.textContent = draft.caption; card.append(cap);
+  }
+  if (draft.hashtags?.length) {
+    const tags = document.createElement("p"); tags.className = "draft-tags";
+    tags.textContent = draft.hashtags.map((t) => t.startsWith("#") ? t : `#${t}`).join(" ");
+    card.append(tags);
+  }
+  if (draft.published_url) {
+    const link = document.createElement("p");
+    const a = document.createElement("a");
+    a.href = draft.published_url; a.target = "_blank"; a.rel = "noopener";
+    a.textContent = "Ver publicação no Instagram"; a.style.color = "#7dd3fc";
+    link.append(a); card.append(link);
+  }
+  if (draft.metrics?.decision_note) {
+    const note = document.createElement("p"); note.className = "draft-meta";
+    note.textContent = `Sua observação: ${draft.metrics.decision_note}`;
+    card.append(note);
+  }
+  if (draft.status === "proposed") {
+    const note = document.createElement("input");
+    note.placeholder = "Observação opcional (ex.: troca a 2ª foto)";
+    const actions = document.createElement("div"); actions.className = "draft-actions";
+    const approve = document.createElement("button");
+    approve.className = "approve"; approve.textContent = "Aprovar publicação";
+    const reject = document.createElement("button");
+    reject.className = "reject"; reject.textContent = "Recusar";
+    approve.onclick = () => decideDraft(draft, "approved", note.value.trim(), [approve, reject]);
+    reject.onclick = () => decideDraft(draft, "rejected", note.value.trim(), [approve, reject]);
+    actions.append(approve, reject);
+    card.append(note, actions);
+  }
+  return card;
+}
+
+async function loadDrafts() {
+  if (!sb) return;
+  const { data, error } = await sb.from("instagram_drafts")
+    .select("id,format,title,caption,hashtags,photo_ids,scheduled_for,status,published_url,metrics,created_at,updated_at")
+    .order("created_at", { ascending: false }).limit(100);
+  if (error) return ($("draftsStatus").textContent = `Erro ao carregar autorizações: ${error.message}`);
+  const pending = data.filter((d) => d.status === "proposed");
+  const history = data.filter((d) => d.status !== "proposed");
+  const badge = $("pendingBadge");
+  badge.hidden = pending.length === 0;
+  badge.textContent = pending.length;
+  if (!$("draftsStatus").textContent.startsWith("Aprovado") && !$("draftsStatus").textContent.startsWith("Recusado")) {
+    $("draftsStatus").textContent = pending.length
+      ? `${pending.length} publicação(ões) esperando sua autorização.`
+      : "Nenhuma publicação esperando autorização agora.";
+  }
+  const ids = [...new Set(data.flatMap((d) => d.photo_ids || []))];
+  const photoMap = new Map();
+  if (ids.length) {
+    const { data: photos } = await sb.from("photos")
+      .select("id,thumb_path,storage_path,original_name").in("id", ids);
+    for (const ph of photos || []) photoMap.set(ph.id, ph);
+  }
+  const pendingBox = $("draftsPending"); pendingBox.innerHTML = "";
+  if (!pending.length) pendingBox.innerHTML = '<p class="empty">Quando o Muse propor uma publicação, ela aparece aqui para você aprovar ou recusar.</p>';
+  for (const d of pending) pendingBox.append(draftCard(d, photoMap));
+  const historyBox = $("draftsHistory"); historyBox.innerHTML = "";
+  if (!history.length) historyBox.innerHTML = '<p class="empty">Nada no histórico ainda.</p>';
+  for (const d of history) historyBox.append(draftCard(d, photoMap));
+}
