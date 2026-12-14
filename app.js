@@ -1,6 +1,16 @@
 const cfg = window.FOTOS_CONFIG || {};
 const $ = (id) => document.getElementById(id);
 const KEY_STORAGE = "fotos-muse-anon-key";
+const PENDING_CALLBACK = "fotos-muse-pending-auth-callback";
+const APP_URL = cfg.appUrl || "https://omatheusdesouza.github.io/fotos-muse/";
+// Captura o retorno do link mágico ANTES de qualquer tela: se este navegador
+// ainda não tiver a chave pública salva, os tokens não podem se perder.
+const callbackParams = new URLSearchParams(location.hash.replace(/^#/, ""));
+const queryParams = new URLSearchParams(location.search);
+const hasAuthCallback = ["access_token","refresh_token","error","error_description","error_code"].some(k=>callbackParams.has(k)) || queryParams.has("code") || queryParams.has("error");
+if (hasAuthCallback && !anonKey()) {
+  sessionStorage.setItem(PENDING_CALLBACK, location.search + location.hash);
+}
 let sb = null;
 let done = 0, failed = 0, total = 0, uploading = false;
 
@@ -10,16 +20,58 @@ function anonKey() {
 function initClient() {
   const key = anonKey();
   if (!cfg.supabaseUrl || !key || !window.supabase) return false;
-  sb = window.supabase.createClient(cfg.supabaseUrl, key);
+  sb = window.supabase.createClient(cfg.supabaseUrl, key, {
+    auth: { detectSessionInUrl: true, persistSession: true, autoRefreshToken: true, flowType: "implicit" }
+  });
   return true;
 }
 function show(id) {
   for (const s of ["setup", "auth", "app"]) $(s).hidden = s !== id;
 }
 
+function authMessage(msg) {
+  show("auth");
+  $("authStatus").textContent = msg;
+}
+async function handleAuthCallback() {
+  const hash = new URLSearchParams(location.hash.replace(/^#/, ""));
+  const query = new URLSearchParams(location.search);
+  const err = hash.get("error_description") || query.get("error_description") || hash.get("error") || query.get("error");
+  if (err) {
+    history.replaceState(null, "", APP_URL);
+    authMessage(`O link não entrou: ${decodeURIComponent(err.replace(/\+/g, " "))}. Peça um link novo e abra logo em seguida, neste mesmo navegador.`);
+    return false;
+  }
+  try {
+    if (query.get("code")) {
+      const { error } = await sb.auth.exchangeCodeForSession(query.get("code"));
+      if (error) throw error;
+    } else if (hash.get("access_token") && hash.get("refresh_token")) {
+      const { error } = await sb.auth.setSession({
+        access_token: hash.get("access_token"),
+        refresh_token: hash.get("refresh_token")
+      });
+      if (error) throw error;
+    } else return true;
+    history.replaceState(null, "", APP_URL);
+    sessionStorage.removeItem(PENDING_CALLBACK);
+    return true;
+  } catch (e) {
+    history.replaceState(null, "", APP_URL);
+    authMessage(`O link chegou, mas a sessão não foi aceita: ${e.message || e}. Peça um link novo e abra neste mesmo navegador.`);
+    return false;
+  }
+}
 async function refreshSession() {
-  if (!sb) return show("setup");
-  const { data } = await sb.auth.getSession();
+  if (!sb) {
+    show("setup");
+    if (sessionStorage.getItem(PENDING_CALLBACK)) {
+      $("setupStatus").textContent = "Link de entrada recebido e guardado nesta aba. Cole a chave pública acima para concluir a entrada — não feche esta aba.";
+    }
+    return;
+  }
+  const { data, error } = await sb.auth.getSession();
+  if (error) return authMessage(`Erro ao conferir a sessão: ${error.message}`);
   if (data.session?.user) {
     $("who").textContent = `Conectado como ${data.session.user.email}`;
     show("app");
@@ -34,7 +86,11 @@ $("saveKey").onclick = () => {
   if (key.length < 20) return ($("setupStatus").textContent = "Chave muito curta, confira se copiou inteira.");
   if (key.includes("service_role")) return ($("setupStatus").textContent = "Essa é a chave secreta. Cole só a pública anon/publishable.");
   localStorage.setItem(KEY_STORAGE, key);
-  if (initClient()) refreshSession();
+  const pending = sessionStorage.getItem(PENDING_CALLBACK);
+  if (pending && !location.hash && !location.search) {
+    history.replaceState(null, "", APP_URL.replace(/\/$/, "") + "/" + pending.replace(/^\//, ""));
+  }
+  if (initClient()) boot();
   else $("setupStatus").textContent = "Não consegui iniciar. Confira a chave e recarregue.";
 };
 
@@ -47,11 +103,16 @@ $("loginPassword").onclick = async () => {
   if (!error) refreshSession();
 };
 $("loginOtp").onclick = async () => {
+  const email = $("email").value.trim();
+  if (!email.includes("@")) return ($("authStatus").textContent = "Preencha seu e-mail primeiro.");
+  $("authStatus").textContent = "Enviando link…";
   const { error } = await sb.auth.signInWithOtp({
-    email: $("email").value.trim(),
-    options: { emailRedirectTo: location.href.split("#")[0] }
+    email,
+    options: { emailRedirectTo: APP_URL, shouldCreateUser: true }
   });
-  $("authStatus").textContent = error ? error.message : "Link enviado. Abra seu e-mail neste aparelho.";
+  $("authStatus").textContent = error
+    ? `Não consegui enviar: ${error.message}`
+    : "Link enviado. Abra o e-mail e toque no link neste mesmo aparelho/navegador. Ele volta para esta página já conectado.";
 };
 $("logout").onclick = async () => { await sb.auth.signOut(); refreshSession(); };
 $("refresh").onclick = loadGallery;
@@ -173,6 +234,15 @@ async function loadGallery() {
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js").catch(() => {});
 }
-initClient();
-refreshSession();
-if (sb) sb.auth.onAuthStateChange(() => refreshSession());
+let booted = false;
+async function boot() {
+  if (!sb && !initClient()) return refreshSession();
+  if (await handleAuthCallback()) await refreshSession();
+  if (!booted) {
+    booted = true;
+    sb.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_IN" || event === "SIGNED_OUT") refreshSession();
+    });
+  }
+}
+boot();
