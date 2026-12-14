@@ -23,11 +23,14 @@
   </section>
 
   <section id="auth" hidden>
-    <h2>Entrar</h2>
+    <h2>Entrar ou criar conta</h2>
     <input id="email" type="email" placeholder="Seu e-mail" autocomplete="email">
-    <input id="password" type="password" placeholder="Senha (se já criou)" autocomplete="current-password">
+    <input id="password" type="password" placeholder="Senha" autocomplete="current-password">
+    <input id="passwordConfirm" type="password" placeholder="Confirme a senha (só ao criar conta)" autocomplete="new-password">
     <button id="loginPassword">Entrar com senha</button>
+    <button id="signupPassword" class="secondary">Criar conta com e-mail e senha</button>
     <button id="loginOtp" class="secondary">Receber link mágico por e-mail</button>
+    <p>Primeira vez? Crie uma senha nova só para este app, com pelo menos 8 caracteres, e guarde no seu gerenciador de senhas.</p>
     <p id="authStatus"></p>
   </section>
 
@@ -50,7 +53,7 @@
   </section>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2"></script>
-<script src="app.js?v=2"></script>
+<script src="config.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>
