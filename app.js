@@ -657,3 +657,22 @@ async function loadDrafts() {
   if (!history.length) historyBox.innerHTML = '<p class="empty">Nada no histórico ainda.</p>';
   for (const d of history) historyBox.append(draftCard(d, photoMap));
 }
+
+$("refreshApp").onclick = async () => {
+  const btn = $("refreshApp");
+  btn.disabled = true;
+  btn.textContent = "Atualizando…";
+  try {
+    if ("caches" in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((key) => caches.delete(key)));
+    }
+    if ("serviceWorker" in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map((reg) => reg.unregister()));
+    }
+  } catch {}
+  const url = new URL(location.href);
+  url.searchParams.set("atualizado", Date.now().toString());
+  location.replace(url.toString());
+};
