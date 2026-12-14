@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.env
+.env.*
+!.env.example
+fotos-reais/
+*.jpg
+*.jpeg
+*.heic
+!app/icon-192.png
+!app/icon-512.png
