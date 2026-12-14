@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101418">
+<title>Fotos do Matheus</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main>
+  <h1>Fotos do Matheus</h1>
+  <p>Envie 100 fotos ou mais de uma vez. Elas são comprimidas no aparelho e guardadas privadas para o Muse organizar seu Instagram, sempre com sua aprovação antes de postar.</p>
+
+  <section id="setup" hidden>
+    <h2>Primeira configuração</h2>
+    <p>Cole a chave pública (anon/publishable) do projeto Supabase <strong>fotos-muse</strong>. Ela fica salva só neste aparelho. Nunca cole a chave <em>service_role</em>.</p>
+    <input id="anonKey" type="text" placeholder="Chave pública anon/publishable" autocomplete="off">
+    <button id="saveKey">Salvar e continuar</button>
+    <p id="setupStatus"></p>
+  </section>
+
+  <section id="auth" hidden>
+    <h2>Entrar</h2>
+    <input id="email" type="email" placeholder="Seu e-mail" autocomplete="email">
+    <input id="password" type="password" placeholder="Senha (se já criou)" autocomplete="current-password">
+    <button id="loginPassword">Entrar com senha</button>
+    <button id="loginOtp" class="secondary">Receber link mágico por e-mail</button>
+    <p id="authStatus"></p>
+  </section>
+
+  <section id="app" hidden>
+    <p id="who"></p>
+    <button id="logout" class="secondary">Sair</button>
+    <label>Álbum ou tema
+      <input id="album" placeholder="Ex.: piscina, família, jiu-jitsu">
+    </label>
+    <label class="drop">Toque para escolher fotos (pode ser 100+)
+      <input id="files" type="file" accept="image/*" multiple hidden>
+    </label>
+    <div class="bar"><span id="progress"></span></div>
+    <p id="summary">Nenhuma foto na fila.</p>
+    <ul id="queue"></ul>
+    <h2>Suas fotos enviadas</h2>
+    <button id="refresh" class="secondary">Atualizar lista</button>
+    <p id="galleryStatus"></p>
+    <div id="gallery"></div>
+  </section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
