@@ -463,7 +463,10 @@ async function loadGallery() {
     .order("uploaded_at", { ascending: false }).limit(500);
   if (error) return ($("galleryStatus").textContent = `Erro: ${error.message}`);
   galleryPhotos = data;
-  const albums = [...new Set(data.map(albumLabel))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  let savedAlbums = [];
+  try { savedAlbums = JSON.parse(localStorage.getItem("prisma-albums") || "[]"); } catch {}
+  const albums = [...new Set([...savedAlbums, ...data.map(albumLabel)])]
+    .filter(Boolean).sort((a, b) => a.localeCompare(b, "pt-BR"));
   const select = $("albumFilter");
   const current = select.value;
   select.innerHTML = "";
@@ -480,7 +483,11 @@ async function loadGallery() {
   select.value = [...select.options].some((o) => o.value === current) ? current : "__all__";
   renderGallery();
 }
-$("albumFilter").onchange = renderGallery;
+$("albumFilter").onchange = () => {
+  const value = $("albumFilter").value;
+  if (value && value !== "__all__" && value !== "Sem álbum") $("album").value = value;
+  renderGallery();
+};
 $("toggleSelect").onclick = () => {
   selectMode = !selectMode;
   if (!selectMode) selectedPhotos.clear();
@@ -676,3 +683,32 @@ $("refreshApp").onclick = async () => {
   url.searchParams.set("atualizado", Date.now().toString());
   location.replace(url.toString());
 };
+
+$("createAlbum").onclick = () => {
+  const name = $("newAlbum").value.trim().replace(/\s+/g, " ");
+  if (!name) {
+    $("albumStatus").textContent = "Digite um nome para a pasta/álbum.";
+    $("newAlbum").focus();
+    return;
+  }
+  let saved = [];
+  try { saved = JSON.parse(localStorage.getItem("prisma-albums") || "[]"); } catch {}
+  if (!saved.includes(name)) saved.push(name);
+  try { localStorage.setItem("prisma-albums", JSON.stringify(saved)); } catch {}
+  $("album").value = name;
+  $("newAlbum").value = "";
+  const select = $("albumFilter");
+  if (![...select.options].some((o) => o.value === name)) {
+    const option = document.createElement("option");
+    option.value = name;
+    option.textContent = name;
+    select.append(option);
+  }
+  select.value = name;
+  renderGallery();
+  $("albumStatus").textContent = `Pasta/álbum “${name}” criada. Agora escolha fotos ou envie uma pasta: elas entram nela.`;
+  document.querySelector(".upload-options")?.scrollIntoView({ behavior: "smooth", block: "center" });
+};
+$("newAlbum").addEventListener("keydown", (event) => {
+  if (event.key === "Enter") { event.preventDefault(); $("createAlbum").click(); }
+});
