@@ -1,0 +1,178 @@
+const cfg = window.FOTOS_CONFIG || {};
+const $ = (id) => document.getElementById(id);
+const KEY_STORAGE = "fotos-muse-anon-key";
+let sb = null;
+let done = 0, failed = 0, total = 0, uploading = false;
+
+function anonKey() {
+  return cfg.supabaseAnonKey || localStorage.getItem(KEY_STORAGE) || "";
+}
+function initClient() {
+  const key = anonKey();
+  if (!cfg.supabaseUrl || !key || !window.supabase) return false;
+  sb = window.supabase.createClient(cfg.supabaseUrl, key);
+  return true;
+}
+function show(id) {
+  for (const s of ["setup", "auth", "app"]) $(s).hidden = s !== id;
+}
+
+async function refreshSession() {
+  if (!sb) return show("setup");
+  const { data } = await sb.auth.getSession();
+  if (data.session?.user) {
+    $("who").textContent = `Conectado como ${data.session.user.email}`;
+    show("app");
+    loadGallery();
+  } else {
+    show("auth");
+  }
+}
+
+$("saveKey").onclick = () => {
+  const key = $("anonKey").value.trim();
+  if (key.length < 20) return ($("setupStatus").textContent = "Chave muito curta, confira se copiou inteira.");
+  if (key.includes("service_role")) return ($("setupStatus").textContent = "Essa é a chave secreta. Cole só a pública anon/publishable.");
+  localStorage.setItem(KEY_STORAGE, key);
+  if (initClient()) refreshSession();
+  else $("setupStatus").textContent = "Não consegui iniciar. Confira a chave e recarregue.";
+};
+
+$("loginPassword").onclick = async () => {
+  const { error } = await sb.auth.signInWithPassword({
+    email: $("email").value.trim(),
+    password: $("password").value
+  });
+  $("authStatus").textContent = error ? error.message : "Entrando…";
+  if (!error) refreshSession();
+};
+$("loginOtp").onclick = async () => {
+  const { error } = await sb.auth.signInWithOtp({
+    email: $("email").value.trim(),
+    options: { emailRedirectTo: location.href.split("#")[0] }
+  });
+  $("authStatus").textContent = error ? error.message : "Link enviado. Abra seu e-mail neste aparelho.";
+};
+$("logout").onclick = async () => { await sb.auth.signOut(); refreshSession(); };
+$("refresh").onclick = loadGallery;
+
+async function compress(file, maxSide, quality) {
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(bmp.width * scale));
+  canvas.height = Math.max(1, Math.round(bmp.height * scale));
+  canvas.getContext("2d").drawImage(bmp, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise((r) => canvas.toBlob(r, "image/jpeg", quality));
+  if (!blob) throw new Error("não consegui converter a foto");
+  return { blob, width: canvas.width, height: canvas.height };
+}
+async function sha256(blob) {
+  const hash = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
+  return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+function update() {
+  const finished = done + failed;
+  $("progress").style.width = total ? `${Math.round(finished / total * 100)}%` : "0";
+  $("summary").textContent = total
+    ? `${done} de ${total} fotos enviadas${failed ? `, ${failed} com erro` : ""}.`
+    : "Nenhuma foto na fila.";
+}
+
+async function uploadOne(file, user, album) {
+  const li = document.createElement("li");
+  li.textContent = `${file.name}: preparando…`;
+  $("queue").append(li);
+  try {
+    const main = await compress(file, 2048, 0.82);
+    const thumb = await compress(file, 480, 0.72);
+    const hash = await sha256(main.blob);
+    const { data: existing } = await sb.from("photos").select("id")
+      .eq("owner_id", user.id).eq("sha256", hash).maybeSingle();
+    if (existing) {
+      li.textContent = `${file.name}: já estava enviada, pulada`;
+      li.className = "ok"; done++; return;
+    }
+    const id = crypto.randomUUID();
+    const storagePath = `${user.id}/originais/${id}.jpg`;
+    const thumbPath = `${user.id}/miniaturas/${id}.jpg`;
+    for (const [path, blob] of [[storagePath, main.blob], [thumbPath, thumb.blob]]) {
+      let lastError = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const { error } = await sb.storage.from("fotos")
+          .upload(path, blob, { contentType: "image/jpeg", upsert: false });
+        if (!error) { lastError = null; break; }
+        lastError = error;
+        await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
+      }
+      if (lastError) throw lastError;
+    }
+    const { error } = await sb.from("photos").insert({
+      id, owner_id: user.id, storage_path: storagePath, thumb_path: thumbPath,
+      original_name: file.name, size_bytes: main.blob.size,
+      width: main.width, height: main.height, sha256: hash,
+      taken_at: new Date(file.lastModified || Date.now()).toISOString(),
+      album: album || null
+    });
+    if (error) throw error;
+    li.textContent = `${file.name}: enviada`;
+    li.className = "ok"; done++;
+  } catch (e) {
+    li.textContent = `${file.name}: erro — ${e.message || e}`;
+    li.className = "err"; failed++;
+  } finally { update(); }
+}
+
+$("files").onchange = async (event) => {
+  const files = [...event.target.files];
+  event.target.value = "";
+  if (!files.length || uploading) return;
+  const { data } = await sb.auth.getUser();
+  if (!data.user) return alert("Entre primeiro.");
+  uploading = true;
+  done = 0; failed = 0; total = files.length;
+  $("queue").innerHTML = ""; update();
+  const album = $("album").value.trim();
+  const queue = [...files];
+  await Promise.all(Array.from({ length: 3 }, async () => {
+    while (queue.length) await uploadOne(queue.shift(), data.user, album);
+  }));
+  uploading = false;
+  $("summary").textContent += " Lote terminado.";
+  loadGallery();
+};
+
+async function loadGallery() {
+  if (!sb) return;
+  $("galleryStatus").textContent = "Carregando…";
+  const { data, error } = await sb.from("photos")
+    .select("id,thumb_path,album,original_name,uploaded_at,status")
+    .order("uploaded_at", { ascending: false }).limit(60);
+  if (error) return ($("galleryStatus").textContent = `Erro: ${error.message}`);
+  $("galleryStatus").textContent = data.length
+    ? `Mostrando ${data.length} foto(s) mais recentes.`
+    : "Nenhuma foto ainda. Envie o primeiro lote acima.";
+  const gallery = $("gallery");
+  gallery.innerHTML = "";
+  for (const photo of data) {
+    const figure = document.createElement("figure");
+    const img = document.createElement("img");
+    img.alt = photo.original_name || "foto";
+    img.loading = "lazy";
+    const caption = document.createElement("figcaption");
+    caption.textContent = [photo.album, photo.status].filter(Boolean).join(" · ");
+    figure.append(img, caption);
+    gallery.append(figure);
+    if (photo.thumb_path) {
+      sb.storage.from("fotos").createSignedUrl(photo.thumb_path, 3600)
+        .then(({ data: signed }) => { if (signed?.signedUrl) img.src = signed.signedUrl; });
+    }
+  }
+}
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+initClient();
+refreshSession();
+if (sb) sb.auth.onAuthStateChange(() => refreshSession());
