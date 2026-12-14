@@ -14,6 +14,8 @@ if (hasAuthCallback && !anonKey()) {
 let sb = null;
 let done = 0, failed = 0, total = 0, uploading = false;
 let galleryPhotos = [];
+let selectMode = false;
+const selectedPhotos = new Set();
 
 function cookieKey() {
   const m = document.cookie.match(/(?:^|; )fotos-muse-anon-key=([^;]*)/);
@@ -334,6 +336,49 @@ folderInput.onchange = (event) => {
   startUpload(selected, { fromFolder: true });
 };
 
+function visiblePhotos() {
+  const filter = $("albumFilter").value || "__all__";
+  return filter === "__all__" ? galleryPhotos : galleryPhotos.filter((p) => albumLabel(p) === filter);
+}
+function updateDeleteToolbar() {
+  $("toggleSelect").textContent = selectMode ? "Cancelar seleção" : "Selecionar várias";
+  $("selectVisible").hidden = !selectMode;
+  $("deleteSelected").hidden = !selectMode;
+  $("deleteSelected").disabled = !selectedPhotos.size;
+  $("deleteSelected").textContent = `Excluir selecionadas (${selectedPhotos.size})`;
+  const filter = $("albumFilter").value || "__all__";
+  $("deleteAlbum").hidden = filter === "__all__" || !visiblePhotos().length;
+  $("deleteAll").hidden = !galleryPhotos.length;
+}
+async function deletePhotos(photos, label) {
+  if (!photos.length) return;
+  const typed = prompt(
+    `Excluir ${photos.length} foto(s) ${label}?\nIsso apaga os arquivos e os registros, sem volta.\nDigite EXCLUIR para confirmar:`
+  );
+  if (typed !== "EXCLUIR") {
+    if (typed !== null) alert("Exclusão cancelada: confirmação não confere.");
+    return;
+  }
+  $("galleryStatus").textContent = `Excluindo ${photos.length} foto(s)…`;
+  try {
+    const paths = photos.flatMap((p) => [p.storage_path, p.thumb_path]).filter(Boolean);
+    for (let i = 0; i < paths.length; i += 100) {
+      const { error } = await sb.storage.from("fotos").remove(paths.slice(i, i + 100));
+      if (error) throw error;
+    }
+    const ids = photos.map((p) => p.id);
+    for (let i = 0; i < ids.length; i += 100) {
+      const { error } = await sb.from("photos").delete().in("id", ids.slice(i, i + 100));
+      if (error) throw error;
+    }
+    ids.forEach((id) => selectedPhotos.delete(id));
+    await loadGallery();
+    $("galleryStatus").textContent = `${photos.length} foto(s) excluída(s) do Prisma.`;
+  } catch (e) {
+    $("galleryStatus").textContent = `Erro ao excluir: ${e.message || e}`;
+    await loadGallery();
+  }
+}
 function albumLabel(photo) { return (photo.album || "").trim() || "Sem álbum"; }
 function renderGallery() {
   const filter = $("albumFilter").value || "__all__";
@@ -345,6 +390,7 @@ function renderGallery() {
         ? `Mostrando ${galleryPhotos.length} foto(s), agrupadas por álbum.`
         : `${visible.length} foto(s) em “${filter}”.`)
     : "Nenhuma foto ainda. Envie o primeiro lote acima.";
+  updateDeleteToolbar();
   const gallery = $("gallery");
   gallery.innerHTML = "";
   const groups = new Map();
@@ -362,6 +408,12 @@ function renderGallery() {
     count.className = "album-count";
     count.textContent = `${photos.length} foto(s)`;
     title.append(count);
+    const deleteAlbumBtn = document.createElement("button");
+    deleteAlbumBtn.type = "button";
+    deleteAlbumBtn.className = "album-delete";
+    deleteAlbumBtn.textContent = "Excluir álbum";
+    deleteAlbumBtn.onclick = () => deletePhotos(photos, `do álbum “${album}”`);
+    title.append(deleteAlbumBtn);
     const grid = document.createElement("div");
     grid.className = "album-grid";
     for (const photo of photos) {
@@ -371,7 +423,28 @@ function renderGallery() {
       img.loading = "lazy";
       const caption = document.createElement("figcaption");
       caption.textContent = [photo.original_name, photo.status].filter(Boolean).join(" · ");
-      figure.append(img, caption);
+      figure.className = selectedPhotos.has(photo.id) ? "selected" : "";
+      if (selectMode) {
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.className = "photo-select";
+        checkbox.checked = selectedPhotos.has(photo.id);
+        checkbox.setAttribute("aria-label", `Selecionar ${photo.original_name || "foto"}`);
+        checkbox.onchange = () => {
+          checkbox.checked ? selectedPhotos.add(photo.id) : selectedPhotos.delete(photo.id);
+          figure.classList.toggle("selected", checkbox.checked);
+          updateDeleteToolbar();
+        };
+        figure.append(checkbox);
+      }
+      const deleteBtn = document.createElement("button");
+      deleteBtn.type = "button";
+      deleteBtn.className = "photo-delete";
+      deleteBtn.textContent = "×";
+      deleteBtn.title = "Excluir esta foto";
+      deleteBtn.setAttribute("aria-label", `Excluir ${photo.original_name || "foto"}`);
+      deleteBtn.onclick = () => deletePhotos([photo], `“${photo.original_name || "sem nome"}”`);
+      figure.append(img, deleteBtn, caption);
       grid.append(figure);
       if (photo.thumb_path) {
         sb.storage.from("fotos").createSignedUrl(photo.thumb_path, 3600)
@@ -386,7 +459,7 @@ async function loadGallery() {
   if (!sb) return;
   $("galleryStatus").textContent = "Carregando…";
   const { data, error } = await sb.from("photos")
-    .select("id,thumb_path,album,original_name,uploaded_at,status")
+    .select("id,storage_path,thumb_path,album,original_name,uploaded_at,status")
     .order("uploaded_at", { ascending: false }).limit(500);
   if (error) return ($("galleryStatus").textContent = `Erro: ${error.message}`);
   galleryPhotos = data;
@@ -408,6 +481,28 @@ async function loadGallery() {
   renderGallery();
 }
 $("albumFilter").onchange = renderGallery;
+$("toggleSelect").onclick = () => {
+  selectMode = !selectMode;
+  if (!selectMode) selectedPhotos.clear();
+  renderGallery();
+};
+$("selectVisible").onclick = () => {
+  visiblePhotos().forEach((p) => selectedPhotos.add(p.id));
+  renderGallery();
+};
+$("deleteSelected").onclick = () =>
+  deletePhotos(galleryPhotos.filter((p) => selectedPhotos.has(p.id)), "selecionadas");
+$("deleteAlbum").onclick = () => {
+  const filter = $("albumFilter").value;
+  deletePhotos(visiblePhotos(), `do álbum “${filter}”`);
+};
+$("deleteAll").onclick = async () => {
+  // Busca tudo de novo para não depender do limite da galeria.
+  const { data, error } = await sb.from("photos")
+    .select("id,storage_path,thumb_path,album,original_name");
+  if (error) return alert(`Erro: ${error.message}`);
+  deletePhotos(data, "de todo o repositório do Prisma");
+};
 
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js").catch(() => {});
