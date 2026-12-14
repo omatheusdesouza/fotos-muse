@@ -111,3 +111,17 @@ button.reject{background:rgba(244,63,94,.14);color:#fecdd3;border:1px solid rgba
 button:disabled{opacity:.55}
 .history-title{margin:26px 0 4px;color:#c7d2fe}
 .empty{padding:18px;text-align:center;border:1px dashed var(--line);border-radius:16px}
+
+/* envio por pasta + álbuns */
+.upload-options{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0}
+.upload-options .drop{margin:0;padding:28px 12px}
+.folder-drop{background:linear-gradient(rgba(18,12,32,.88),rgba(18,12,32,.88)) padding-box,linear-gradient(100deg,#e879f9,#fbbf24,#22d3ee) border-box}
+.album-filter{margin-top:12px}
+.album-filter select{width:100%;min-height:52px;padding:14px 16px;border-radius:16px;font-size:16px;font-family:inherit;margin:7px 0;background:rgba(5,8,18,.72);color:var(--ink);border:1px solid var(--line);outline:none;text-transform:none;letter-spacing:normal;font-weight:400}
+.album-group{grid-column:1/-1;margin-top:10px}
+.album-group:first-child{margin-top:0}
+.album-group h3{margin:0 0 10px;font-size:16px;color:#e6eaff;display:flex;align-items:center;gap:9px}
+.album-group h3::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,rgba(232,121,249,.55),transparent)}
+.album-count{font-size:12px;color:var(--muted);font-weight:600}
+.album-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+@media (max-width:560px){.upload-options{grid-template-columns:1fr}.album-grid{grid-template-columns:repeat(2,1fr)}}
