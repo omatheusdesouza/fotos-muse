@@ -210,16 +210,74 @@ $("shareKeyLink") && ($("shareKeyLink").onclick = async () => {
 $("logout").onclick = async () => { await sb.auth.signOut(); refreshSession(); };
 $("refresh").onclick = loadGallery;
 
-async function compress(file, maxSide, quality) {
-  const bmp = await createImageBitmap(file);
-  const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+function withTimeout(promise, ms, label) {
+  return Promise.race([promise, new Promise((_, reject) =>
+    setTimeout(() => reject(new Error(`${label} demorou demais`)), ms))]);
+}
+async function decodeImage(file) {
+  // 1) createImageBitmap (rápido). No iPhone pode falhar/travar com HEIC: timeout.
+  if (window.createImageBitmap) {
+    try { return await withTimeout(createImageBitmap(file), 15000, "abrir a foto"); } catch {}
+  }
+  // 2) <img> com object URL (Safari decodifica HEIC por aqui em muitos casos).
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.decoding = "async";
+    await withTimeout(new Promise((resolve, reject) => {
+      img.onload = resolve; img.onerror = () => reject(new Error("formato não abriu no aparelho"));
+      img.src = url;
+    }), 20000, "abrir a foto");
+    if (img.decode) { try { await withTimeout(img.decode(), 10000, "decodificar a foto"); } catch {} }
+    if (!img.naturalWidth) throw new Error("foto sem dimensões");
+    return img;
+  } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+}
+function canvasJpeg(source, maxSide, quality) {
+  const w = source.width || source.naturalWidth, h = source.height || source.naturalHeight;
+  const scale = Math.min(1, maxSide / Math.max(w, h));
   const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(bmp.width * scale));
-  canvas.height = Math.max(1, Math.round(bmp.height * scale));
-  canvas.getContext("2d").drawImage(bmp, 0, 0, canvas.width, canvas.height);
-  const blob = await new Promise((r) => canvas.toBlob(r, "image/jpeg", quality));
-  if (!blob) throw new Error("não consegui converter a foto");
-  return { blob, width: canvas.width, height: canvas.height };
+  canvas.width = Math.max(1, Math.round(w * scale));
+  canvas.height = Math.max(1, Math.round(h * scale));
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+  return withTimeout(new Promise((resolve, reject) => {
+    let doneCb = false;
+    try {
+      canvas.toBlob((blob) => { doneCb = true; blob ? resolve({ blob, width: canvas.width, height: canvas.height }) : reject(new Error("não consegui converter a foto")); }, "image/jpeg", quality);
+    } catch (e) { reject(e); }
+    // Safari antigo/PWA: toBlob pode nunca chamar o callback.
+    setTimeout(() => {
+      if (doneCb) return;
+      try {
+        const data = canvas.toDataURL("image/jpeg", quality);
+        const bytes = atob(data.split(",")[1] || "");
+        const arr = new Uint8Array(bytes.length);
+        for (let i = 0; i < bytes.length; i++) arr[i] = bytes.charCodeAt(i);
+        resolve({ blob: new Blob([arr], { type: "image/jpeg" }), width: canvas.width, height: canvas.height });
+      } catch (e) { reject(e); }
+    }, 8000);
+  }), 20000, "converter a foto");
+}
+async function preparePhoto(file) {
+  // Decodifica UMA vez e gera principal+miniatura (antes eram 2 decodificações
+  // x 3 em paralelo = estouro de memória no iPhone, envio travava sem erro).
+  try {
+    const source = await decodeImage(file);
+    try {
+      const main = await canvasJpeg(source, 2048, 0.82);
+      const thumb = await canvasJpeg(source, 480, 0.72);
+      return { main, thumb, contentType: "image/jpeg", ext: "jpg", converted: true };
+    } finally { if (source.close) source.close(); }
+  } catch (e) {
+    // Fallback: sobe o ORIGINAL sem compressão (ex.: HEIC que o Safari não
+    // converteu). Melhor a foto chegar do que travar silencioso.
+    const ext = ((file.name || "").split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+    const type = file.type || (ext === "heic" || ext === "heif" ? "image/heic" : "application/octet-stream");
+    const original = { blob: file, width: null, height: null };
+    return { main: original, thumb: original, contentType: type, ext, converted: false, fallbackReason: e.message || String(e) };
+  }
 }
 async function sha256(blob) {
   const hash = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
@@ -243,8 +301,10 @@ async function uploadOne(file, user, album, meta = {}) {
   li.textContent = `${file.name}: preparando…`;
   $("queue").append(li);
   try {
-    const main = await compress(file, 2048, 0.82);
-    const thumb = await compress(file, 480, 0.72);
+    li.textContent = `${file.name}: preparando no aparelho…`;
+    const prepared = await preparePhoto(file);
+    const main = prepared.main, thumb = prepared.thumb;
+    if (!prepared.converted) li.textContent = `${file.name}: enviando original sem compressão (${prepared.fallbackReason})…`;
     const hash = await sha256(main.blob);
     const { data: existing } = await sb.from("photos").select("id")
       .eq("owner_id", user.id).eq("sha256", hash).maybeSingle();
@@ -258,13 +318,14 @@ async function uploadOne(file, user, album, meta = {}) {
       li.className = "ok"; done++; return existing.id;
     }
     const id = crypto.randomUUID();
-    const storagePath = `${user.id}/originais/${id}.jpg`;
-    const thumbPath = `${user.id}/miniaturas/${id}.jpg`;
-    for (const [path, blob] of [[storagePath, main.blob], [thumbPath, thumb.blob]]) {
+    const storagePath = `${user.id}/originais/${id}.${prepared.ext}`;
+    const thumbPath = prepared.converted ? `${user.id}/miniaturas/${id}.jpg` : storagePath;
+    const parts = prepared.converted ? [[storagePath, main.blob], [thumbPath, thumb.blob]] : [[storagePath, main.blob]];
+    for (const [path, blob] of parts) {
       let lastError = null;
       for (let attempt = 0; attempt < 3; attempt++) {
         const { error } = await sb.storage.from("fotos")
-          .upload(path, blob, { contentType: "image/jpeg", upsert: false });
+          .upload(path, blob, { contentType: path === storagePath ? prepared.contentType : "image/jpeg", upsert: false });
         if (!error) { lastError = null; break; }
         lastError = error;
         await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
@@ -273,7 +334,7 @@ async function uploadOne(file, user, album, meta = {}) {
     }
     const { error } = await sb.from("photos").insert({
       id, owner_id: user.id, storage_path: storagePath, thumb_path: thumbPath,
-      original_name: file.name, size_bytes: main.blob.size,
+      original_name: file.name, mime_type: prepared.contentType, size_bytes: main.blob.size,
       width: main.width, height: main.height, sha256: hash,
       taken_at: new Date(file.lastModified || Date.now()).toISOString(),
       album: album || null,
@@ -283,7 +344,7 @@ async function uploadOne(file, user, album, meta = {}) {
     });
     if (error) throw error;
     await tagPhoto(id, user.id, meta.tags || []);
-    li.textContent = `${file.name}: enviada${meta.urgent ? " ⚡" : ""}`;
+    li.textContent = `${file.name}: enviada${prepared.converted ? "" : " (original)"}${meta.urgent ? " ⚡" : ""}`;
     li.className = "ok"; done++; return id;
   } catch (e) {
     li.textContent = `${file.name}: erro — ${e.message || e}`;
@@ -303,42 +364,118 @@ async function startUpload(selected, { fromFolder = false, meta = {} } = {}) {
   const all = [...selected];
   const files = all.filter(isImage);
   const ignored = all.length - files.length;
-  if (uploading) return [];
+  if (uploading) {
+    $("summary").textContent = "Já existe um envio em andamento. Aguarde terminar e tente de novo.";
+    return [];
+  }
   if (!files.length) {
     $("summary").textContent = ignored
       ? `Nenhuma foto encontrada (${ignored} arquivo(s) ignorado(s) por não serem imagem).`
-      : "Nenhuma foto selecionada.";
+      : "Nenhuma foto selecionada. Toque em Escolher fotos e confirme com OK/Adicionar.";
     return [];
   }
-  const { data } = await sb.auth.getUser();
-  if (!data.user) return alert("Entre primeiro.");
-  const typedAlbum = $("album").value.trim();
-  const folderAlbum = fromFolder ? folderNameOf(files) : "";
-  const album = meta.album || typedAlbum || folderAlbum;
-  if (fromFolder && folderAlbum && !typedAlbum) $("album").value = folderAlbum;
   uploading = true;
   done = 0; failed = 0; total = files.length;
   $("queue").innerHTML = ""; update();
-  if (ignored) $("summary").textContent += ` ${ignored} arquivo(s) não-imagem ignorado(s).`;
-  if (album) $("summary").textContent += ` Álbum: ${album}.`;
-  const queue = [...files];
+  $("summary").textContent = `${files.length} foto(s) recebida(s). Preparando envio…`;
   const uploadedIds = [];
-  await Promise.all(Array.from({ length: 3 }, async () => {
-    while (queue.length) {
-      const id = await uploadOne(queue.shift(), data.user, album, meta);
-      if (id) uploadedIds.push(id);
-    }
-  }));
-  uploading = false;
-  $("summary").textContent += " Lote terminado.";
-  loadGallery();
-  return uploadedIds;
+  try {
+    if (!sb) throw new Error("app ainda não conectou. Toque em Atualizar Prisma e entre de novo.");
+    const { data, error } = await withTimeout(sb.auth.getUser(), 20000, "conferir login");
+    if (error) throw error;
+    if (!data.user) throw new Error("sessão expirada. Saia e entre de novo para enviar.");
+    const typedAlbum = $("album").value.trim();
+    const folderAlbum = fromFolder ? folderNameOf(files) : "";
+    const album = meta.album || typedAlbum || folderAlbum;
+    if (fromFolder && folderAlbum && !typedAlbum) $("album").value = folderAlbum;
+    if (ignored) $("summary").textContent += ` ${ignored} arquivo(s) não-imagem ignorado(s).`;
+    if (album) $("summary").textContent += ` Álbum: ${album}.`;
+    const queue = [...files];
+    // iPhone: 1 por vez evita estouro de memória do canvas; desktop: 2.
+    const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const workers = isIOS ? 1 : 2;
+    await Promise.all(Array.from({ length: workers }, async () => {
+      while (queue.length) {
+        const id = await uploadOne(queue.shift(), data.user, album, meta);
+        if (id) uploadedIds.push(id);
+      }
+    }));
+    $("summary").textContent += failed
+      ? ` Lote terminado com ${failed} erro(s) — veja a lista acima e tente essas de novo.`
+      : " Lote terminado. ✅";
+    loadGallery();
+    return uploadedIds;
+  } catch (e) {
+    $("summary").textContent = `Não consegui enviar: ${e.message || e}`;
+    return uploadedIds;
+  } finally {
+    uploading = false;
+    updateSendButton();
+  }
 }
-$("files").onchange = (event) => {
-  const selected = [...event.target.files];
-  event.target.value = "";
-  startUpload(selected);
+// Seleção explícita: no iPhone o OK da galeria só SELECIONA; o envio começa
+// no botão grande. Assim nada fica invisível se o change atrasar/falhar.
+let pendingSelection = [], pendingFromFolder = false;
+function stageSelection(selected, fromFolder = false) {
+  const all = [...(selected || [])];
+  const files = all.filter(isImage);
+  pendingSelection = files;
+  pendingFromFolder = fromFolder;
+  const box = $("selectionBox");
+  if (!all.length) {
+    box.hidden = true;
+    $("summary").textContent = "Nenhuma foto chegou da galeria. Toque em Escolher fotos, selecione e confirme com OK/Adicionar.";
+    return;
+  }
+  if (!files.length) {
+    box.hidden = true;
+    $("summary").textContent = `Recebi ${all.length} arquivo(s), mas nenhum é foto reconhecida. Tente fotos da galeria (JPG/HEIC/PNG).`;
+    return;
+  }
+  box.hidden = false;
+  const names = files.slice(0, 3).map((f) => f.name).join(", ");
+  $("selectionText").textContent = `${files.length} foto(s) selecionada(s)${names ? `: ${names}${files.length > 3 ? "…" : ""}` : ""}. Toque em Enviar para subir.`;
+  $("summary").textContent = `${files.length} foto(s) pronta(s) para enviar.`;
+  updateSendButton();
+  box.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+function updateSendButton() {
+  const btn = $("sendSelected");
+  if (!btn) return;
+  btn.disabled = uploading || !pendingSelection.length;
+  btn.textContent = uploading ? "Enviando…" :
+    pendingSelection.length ? `Enviar ${pendingSelection.length} foto(s) agora` : "Enviar fotos selecionadas";
+}
+$("sendSelected").onclick = async () => {
+  if (!pendingSelection.length) return ($("summary").textContent = "Selecione as fotos primeiro.");
+  const files = pendingSelection, fromFolder = pendingFromFolder;
+  pendingSelection = []; $("selectionBox").hidden = true; updateSendButton();
+  await startUpload(files, { fromFolder });
 };
+$("clearSelected").onclick = () => {
+  pendingSelection = []; $("selectionBox").hidden = true;
+  $("summary").textContent = "Seleção limpa. Nenhuma foto na fila.";
+  updateSendButton();
+};
+function bindFileInput(id, handler) {
+  const input = $(id);
+  if (!input) return;
+  let lastAt = 0, lastKey = "";
+  const onPick = () => {
+    const files = [...(input.files || [])];
+    // Não zerar antes de copiar; zerar depois p/ poder escolher as mesmas de novo.
+    setTimeout(() => { try { input.value = ""; } catch {} }, 0);
+    const key = files.map((f) => `${f.name}:${f.size}:${f.lastModified}`).join("|");
+    const now = Date.now();
+    if (key && key === lastKey && now - lastAt < 1500) return; // input+change duplicados
+    lastKey = key; lastAt = now;
+    handler(files);
+  };
+  input.addEventListener("change", onPick);
+  input.addEventListener("input", onPick);
+}
+bindFileInput("files", (files) => stageSelection(files, false));
 const folderInput = $("folderFiles");
 const folderSupported = folderInput && "webkitdirectory" in folderInput;
 if (!folderSupported) {
@@ -349,11 +486,7 @@ if (!folderSupported) {
     $("files").click();
   });
 }
-folderInput.onchange = (event) => {
-  const selected = [...event.target.files];
-  event.target.value = "";
-  startUpload(selected, { fromFolder: true });
-};
+bindFileInput("folderFiles", (files) => stageSelection(files, true));
 
 function visiblePhotos() {
   const filter = $("albumFilter").value || "__all__";
@@ -786,8 +919,25 @@ async function startUrgentUpload(selected) {
   await loadDrafts();
   switchTab("autorizacoes");
 }
-$("urgentCamera").onchange = (event) => { const f = [...event.target.files]; event.target.value = ""; startUrgentUpload(f); };
-$("urgentFiles").onchange = (event) => { const f = [...event.target.files]; event.target.value = ""; startUrgentUpload(f); };
+bindFileInput("urgentCamera", (files) => {
+  if (!files.length) return ($("urgentStatus").textContent = "Nenhuma foto chegou da câmera. Tente de novo.");
+  $("urgentStatus").textContent = `${files.length} foto(s) recebida(s). Enviando urgente…`;
+  startUrgentUpload(files);
+});
+bindFileInput("urgentFiles", (files) => {
+  if (!files.length) return ($("urgentStatus").textContent = "Nenhuma foto chegou da galeria. Selecione e confirme com OK/Adicionar.");
+  $("urgentStatus").textContent = `${files.length} foto(s) recebida(s). Enviando urgente…`;
+  startUrgentUpload(files);
+});
 // Atualização quase em tempo real de propostas/agenda quando o app está aberto.
 setInterval(() => { if (sb && !document.hidden && !$("app").hidden) loadDrafts(); }, 30000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && sb && !$("app").hidden) loadDrafts(); });
+
+window.addEventListener("error", (e) => {
+  const el = $("summary");
+  if (el && !$("app").hidden) el.textContent = `Erro no app: ${e.message || "inesperado"}. Toque em Atualizar Prisma e tente de novo.`;
+});
+window.addEventListener("unhandledrejection", (e) => {
+  const el = $("summary");
+  if (el && !$("app").hidden) el.textContent = `Erro no envio: ${e.reason?.message || e.reason || "inesperado"}. Tente de novo.`;
+});
