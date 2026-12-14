@@ -7,6 +7,6 @@
 // (localStorage + IndexedDB + cookie), sem pedir de novo.
 window.FOTOS_CONFIG = {
   supabaseUrl: "https://rcbjckdtqpibtuntmzcg.supabase.co",
-  supabaseAnonKey: "",
+  supabaseAnonKey: "sb_publishable_VYn2Udqif-m7O52OuKDA6w_KCv7jeUj",
   appUrl: "https://omatheusdesouza.github.io/fotos-muse/"
 };
