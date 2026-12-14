@@ -8,7 +8,7 @@
 <title>Prisma</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="styles.css?v=11">
+<link rel="stylesheet" href="styles.css?v=12">
 </head>
 <body>
 <div class="aurora" aria-hidden="true"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="grid"></span></div>
@@ -63,7 +63,8 @@
     </div>
     <nav class="tabs" role="tablist" aria-label="Áreas do Prisma">
       <button id="tabFotos" class="tab active" role="tab" aria-selected="true">Fotos</button>
-      <button id="tabAutorizacoes" class="tab" role="tab" aria-selected="false">Autorizações <span id="pendingBadge" class="badge" hidden>0</span></button>
+      <button id="tabUrgente" class="tab urgent-tab" role="tab" aria-selected="false">⚡ Urgente</button>
+      <button id="tabAutorizacoes" class="tab" role="tab" aria-selected="false">Agenda <span id="pendingBadge" class="badge" hidden>0</span></button>
     </nav>
     <div id="panelFotos">
     <label class="field">Pasta / álbum das próximas fotos
@@ -112,14 +113,64 @@
     <p id="galleryStatus" class="status"></p>
     <div id="gallery"></div>
     </div>
+    <div id="panelUrgente" hidden>
+      <div class="urgent-hero">
+        <span class="live-dot" aria-hidden="true"></span>
+        <div><h2>Urgente · tempo real</h2><p>Está em algum lugar agora? Suba a foto, conte o contexto e o Muse prioriza edição e proposta para sua aprovação rápida. Nada posta sem seu sim.</p></div>
+      </div>
+      <label class="field">Onde você está?
+        <input id="urgentLocation" placeholder="Ex.: igreja, academia, evento, viagem">
+      </label>
+      <label class="field">O que aconteceu / ideia da legenda
+        <input id="urgentContext" placeholder="Ex.: acabei de sair do treino com a galera">
+      </label>
+      <div class="urgent-grid">
+        <label class="field">Formato
+          <select id="urgentFormat">
+            <option value="story">Story agora</option>
+            <option value="single">Foto no feed</option>
+            <option value="carousel">Carrossel</option>
+            <option value="reel">Reels (capa/fotos)</option>
+          </select>
+        </label>
+        <label class="field">Prazo
+          <select id="urgentDeadline">
+            <option value="0">Agora</option>
+            <option value="60">Em até 1 hora</option>
+            <option value="180">Hoje, em até 3 horas</option>
+          </select>
+        </label>
+      </div>
+      <div class="upload-options urgent-options">
+        <label class="drop urgent-drop">
+          <span class="drop-title">📸 Tirar foto agora</span>
+          <span class="drop-sub">Abre a câmera do celular</span>
+          <input id="urgentCamera" type="file" accept="image/*" capture="environment" hidden>
+        </label>
+        <label class="drop urgent-drop">
+          <span class="drop-title">⚡ Escolher fotos urgentes</span>
+          <span class="drop-sub">Uma ou várias, envio imediato</span>
+          <input id="urgentFiles" type="file" accept="image/*" multiple hidden>
+        </label>
+      </div>
+      <p id="urgentStatus" class="status">Ao enviar, as fotos entram no álbum ⚡ Urgente e uma proposta prioritária aparece na Agenda.</p>
+    </div>
     <div id="panelAutorizacoes" hidden>
       <div class="gallery-head">
-        <h2>Publicações para autorizar</h2>
+        <h2>Agenda e autorizações</h2>
         <button id="refreshDrafts" class="ghost small">Atualizar</button>
       </div>
-      <p class="hint">O Muse propõe carrossel, Reels ou Story com fotos, legenda e horário. Nada é postado sem você aprovar aqui.</p>
+      <p class="hint">Urgentes primeiro. Depois, carrosséis, Reels e posts planejados nos melhores horários de partida — ajustados pelas métricas do seu perfil. Nada é postado sem você aprovar aqui.</p>
+      <div class="schedule-plan" aria-label="Horários sugeridos de publicação">
+        <div><strong>Seg–Sex</strong><span>Story 7h30 · Carrossel 12h15 · Reels 18h30</span></div>
+        <div><strong>Sábado</strong><span>Story 9h · Post/Reels 10h30 ou 18h</span></div>
+        <div><strong>Domingo</strong><span>Story 12h30 · Carrossel/Reels 18h30</span></div>
+      </div>
+      <h3 class="history-title">⚡ Urgentes e aguardando autorização</h3>
       <p id="draftsStatus" class="status"></p>
       <div id="draftsPending"></div>
+      <h3 class="history-title">Próximas agendadas (aprovadas)</h3>
+      <div id="draftsAgenda"></div>
       <h3 class="history-title">Histórico</h3>
       <div id="draftsHistory"></div>
     </div>
@@ -128,7 +179,7 @@
   <footer>Prisma · feito para o Matheus criar sem fricção</footer>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=11"></script>
-<script src="app.js?v=11"></script>
+<script src="config.js?v=12"></script>
+<script src="app.js?v=12"></script>
 </body>
 </html>
