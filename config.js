@@ -5,5 +5,6 @@
 // abertura e guarda só neste aparelho (localStorage).
 window.FOTOS_CONFIG = {
   supabaseUrl: "https://rcbjckdtqpibtuntmzcg.supabase.co",
-  supabaseAnonKey: ""
+  supabaseAnonKey: "",
+  appUrl: "https://omatheusdesouza.github.io/fotos-muse/"
 };
