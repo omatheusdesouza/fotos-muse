@@ -8,7 +8,7 @@
 <title>Prisma</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="styles.css?v=10">
+<link rel="stylesheet" href="styles.css?v=11">
 </head>
 <body>
 <div class="aurora" aria-hidden="true"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="grid"></span></div>
@@ -66,9 +66,14 @@
       <button id="tabAutorizacoes" class="tab" role="tab" aria-selected="false">Autorizações <span id="pendingBadge" class="badge" hidden>0</span></button>
     </nav>
     <div id="panelFotos">
-    <label class="field">Álbum ou tema
+    <label class="field">Pasta / álbum das próximas fotos
       <input id="album" placeholder="Ex.: piscina, família, jiu-jitsu">
     </label>
+    <div class="create-album">
+      <input id="newAlbum" placeholder="Nome da nova pasta/álbum" aria-label="Nome da nova pasta ou álbum">
+      <button id="createAlbum" class="secondary" type="button">+ Criar pasta/álbum</button>
+    </div>
+    <p id="albumStatus" class="status"></p>
     <div class="upload-options">
       <label class="drop">
         <span class="drop-icon" aria-hidden="true">
@@ -123,7 +128,7 @@
   <footer>Prisma · feito para o Matheus criar sem fricção</footer>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=10"></script>
-<script src="app.js?v=10"></script>
+<script src="config.js?v=11"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>
