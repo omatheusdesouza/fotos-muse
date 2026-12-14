@@ -125,3 +125,14 @@ button:disabled{opacity:.55}
 .album-count{font-size:12px;color:var(--muted);font-weight:600}
 .album-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 @media (max-width:560px){.upload-options{grid-template-columns:1fr}.album-grid{grid-template-columns:repeat(2,1fr)}}
+
+/* exclusão de fotos */
+.delete-toolbar{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+button.danger{background:linear-gradient(100deg,#f43f5e,#fb7185);color:#fff}
+button.danger-outline{background:rgba(244,63,94,.12);color:#fecdd3;border:1px solid rgba(244,63,94,.45)}
+button.small{width:auto}
+#gallery figure{position:relative}
+.photo-delete{position:absolute;top:7px;right:7px;width:34px;min-height:34px;padding:0;margin:0;border-radius:11px;background:rgba(5,8,18,.78);color:#fecdd3;border:1px solid rgba(244,63,94,.55);backdrop-filter:blur(8px);font-size:17px;line-height:1}
+.photo-select{position:absolute;top:7px;left:7px;width:30px;height:30px;min-height:30px;margin:0;accent-color:#e879f9;cursor:pointer}
+#gallery figure.selected img{outline:3px solid #e879f9;outline-offset:-3px}
+.album-delete{flex:none;width:auto;min-height:34px;padding:6px 11px;margin:0;border-radius:11px;font-size:12.5px;background:rgba(244,63,94,.12);color:#fecdd3;border:1px solid rgba(244,63,94,.45)}
