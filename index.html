@@ -8,7 +8,7 @@
 <title>Prisma</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="styles.css?v=8">
+<link rel="stylesheet" href="styles.css?v=9">
 </head>
 <body>
 <div class="aurora" aria-hidden="true"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="grid"></span></div>
@@ -96,6 +96,13 @@
     <label class="field album-filter">Filtrar por álbum
       <select id="albumFilter"><option value="__all__">Todos os álbuns</option></select>
     </label>
+    <div class="delete-toolbar">
+      <button id="toggleSelect" class="ghost small" type="button">Selecionar várias</button>
+      <button id="selectVisible" class="ghost small" type="button" hidden>Selecionar visíveis</button>
+      <button id="deleteSelected" class="danger small" type="button" hidden disabled>Excluir selecionadas (0)</button>
+      <button id="deleteAlbum" class="danger-outline small" type="button" hidden>Excluir este álbum</button>
+      <button id="deleteAll" class="danger-outline small" type="button">Excluir tudo</button>
+    </div>
     <p id="galleryStatus" class="status"></p>
     <div id="gallery"></div>
     </div>
@@ -115,7 +122,7 @@
   <footer>Prisma · feito para o Matheus criar sem fricção</footer>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=8"></script>
-<script src="app.js?v=8"></script>
+<script src="config.js?v=9"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>
