@@ -176,3 +176,10 @@ button.small{width:auto}
 .notify-settings strong{font-size:15px;white-space:nowrap}
 .notify-settings .status{flex:1;margin:0;color:#7ef0b2;font-size:13px;line-height:1.2}
 .notify-settings button{flex:none;min-height:38px;padding:8px 14px;white-space:nowrap}
+
+/* slides editados + nova versão */
+.draft-slides-label{font-weight:700;color:#c7d2fe}
+.draft-photos.edited img{width:min(78vw,340px);height:auto;aspect-ratio:4/5}
+button.revise{background:rgba(251,191,36,.14);color:#fde68a;border:1px solid rgba(251,191,36,.45)}
+.draft-actions{grid-template-columns:1fr 1fr}
+.draft input{width:100%;margin-top:10px}
