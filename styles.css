@@ -171,7 +171,8 @@ button.small{width:auto}
 .selection-box{margin:16px 0;padding:16px;border:1px solid rgba(125,211,252,.45);border-radius:20px;background:rgba(8,47,73,.35)}
 .selection-box button{width:100%;margin-top:10px}
 #summary{font-weight:700}
-.notify-settings{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:14px 0;padding:14px;border:1px solid rgba(129,140,248,.35);border-radius:16px;background:rgba(129,140,248,.07)}
-.notify-settings>div{flex:1 1 240px}
-.notify-settings p{margin:4px 0 0}
-.notify-settings .status{flex-basis:100%}
+.notify-settings[hidden]{display:none}
+.notify-settings{display:flex;align-items:center;gap:10px;margin:10px 0 14px;padding:10px 12px;border:1px solid rgba(129,140,248,.28);border-radius:14px;background:rgba(129,140,248,.06)}
+.notify-settings strong{font-size:15px;white-space:nowrap}
+.notify-settings .status{flex:1;margin:0;color:#7ef0b2;font-size:13px;line-height:1.2}
+.notify-settings button{flex:none;min-height:38px;padding:8px 14px;white-space:nowrap}
