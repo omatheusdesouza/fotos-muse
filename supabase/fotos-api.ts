@@ -147,6 +147,56 @@ Deno.serve(async (req) => {
     return json({ draft: data }, 201);
   }
 
+
+  // Slides editados do draft: Muse sobe as imagens finais (base64) para o
+  // bucket privado e a Agenda mostra os slides, não só as originais.
+  if (action === "draft-slides" && req.method === "POST") {
+    let body: Record<string, unknown>;
+    try { body = await req.json(); } catch { return json({ error: "JSON inválido" }, 400); }
+    const draftId = String(body.draft_id || "");
+    if (!/^[0-9a-f-]{36}$/i.test(draftId)) return json({ error: "draft_id inválido" }, 400);
+    const slides = Array.isArray(body.slides) ? body.slides.map(String) : [];
+    if (!slides.length || slides.length > 20) return json({ error: "slides inválidos" }, 400);
+    const { data: draft } = await supabase.from("instagram_drafts")
+      .select("id,metrics").eq("owner_id", owner).eq("id", draftId).maybeSingle();
+    if (!draft) return json({ error: "draft não encontrado" }, 404);
+    const paths: string[] = [];
+    for (let i = 0; i < slides.length; i++) {
+      const b64 = slides[i].replace(/^data:image\/jpe?g;base64,/, "");
+      if (b64.length > 4000000) return json({ error: "slide grande demais" }, 400);
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const path = `${owner}/editados/${draftId}/${String(i + 1).padStart(2, "0")}.jpg`;
+      const { error } = await supabase.storage.from("fotos")
+        .upload(path, bytes, { contentType: "image/jpeg", upsert: true });
+      if (error) return json({ error: error.message }, 500);
+      paths.push(path);
+    }
+    const metrics = { ...(draft.metrics || {}), edited_slide_paths: paths,
+      edited_at: new Date().toISOString(), needs_edit: false };
+    const { error } = await supabase.from("instagram_drafts")
+      .update({ metrics, updated_at: new Date().toISOString() })
+      .eq("owner_id", owner).eq("id", draftId);
+    if (error) return json({ error: error.message }, 500);
+    await supabase.from("assistant_photo_audit")
+      .insert({ owner_id: owner, action: "draft_slides", detail: { id: draftId, count: paths.length } });
+    return json({ draft_id: draftId, edited_slide_paths: paths });
+  }
+  if (action === "draft-delete" && req.method === "POST") {
+    let body: Record<string, unknown>;
+    try { body = await req.json(); } catch { return json({ error: "JSON inválido" }, 400); }
+    const draftId = String(body.draft_id || "");
+    if (!/^[0-9a-f-]{36}$/i.test(draftId)) return json({ error: "draft_id inválido" }, 400);
+    const { data: draft } = await supabase.from("instagram_drafts")
+      .select("id,metrics").eq("owner_id", owner).eq("id", draftId).maybeSingle();
+    if (!draft) return json({ error: "draft não encontrado" }, 404);
+    const paths = draft.metrics?.edited_slide_paths || [];
+    if (paths.length) await supabase.storage.from("fotos").remove(paths);
+    const { error } = await supabase.from("instagram_drafts")
+      .delete().eq("owner_id", owner).eq("id", draftId);
+    if (error) return json({ error: error.message }, 500);
+    return json({ deleted: draftId });
+  }
+
   // Assinaturas Web Push (notificações igual Fynvault): o conector lista
   // para enviar e remove as vencidas (404/410 do serviço push).
   if (action === "push-subscriptions" && req.method === "GET") {
