@@ -961,24 +961,25 @@ async function currentSubscription() {
   return reg.pushManager.getSubscription();
 }
 async function refreshNotifyUI() {
-  const btn = $("toggleNotify"), status = $("notifyStatus");
-  if (!btn) return;
+  const card = $("notifySettings"), btn = $("toggleNotify"), status = $("notifyStatus");
+  if (!card || !btn) return;
   if (!pushSupported()) {
+    card.hidden = false;
     btn.disabled = true;
-    status.textContent = "Este navegador não suporta notificações. No iPhone, instale o Prisma na tela de início (Compartilhar → Adicionar à Tela de Início) e abra por lá.";
+    status.textContent = "Instale na tela de início.";
     return;
   }
   if (Notification.permission === "denied") {
+    card.hidden = false;
     btn.disabled = true;
-    status.textContent = "Notificações bloqueadas para o Prisma. Libere em Ajustes do iPhone → Notificações → Prisma.";
+    status.textContent = "Bloqueadas nos Ajustes.";
     return;
   }
   btn.disabled = false;
   const sub = await currentSubscription().catch(() => null);
-  btn.textContent = sub ? "Desativar notificações" : "Ativar notificações";
-  status.textContent = sub
-    ? "Ativadas neste aparelho. Você será avisado de proposta pronta, urgente editado e post agendado/publicado."
-    : "";
+  card.hidden = !!sub;
+  btn.textContent = sub ? "Desativar" : "Ativar";
+  status.textContent = sub ? "Ativadas" : "";
 }
 async function saveSubscription(sub) {
   const json = sub.toJSON();
@@ -1002,7 +1003,7 @@ $("toggleNotify").onclick = async () => {
     if (existing) {
       await sb.from("push_subscriptions").delete().eq("endpoint", existing.endpoint);
       await existing.unsubscribe();
-      status.textContent = "Notificações desativadas neste aparelho.";
+      status.textContent = "Desativadas";
     } else {
       if (!cfg.vapidPublicKey) throw new Error("chave de notificação não configurada");
       const permission = await Notification.requestPermission();
@@ -1013,14 +1014,15 @@ $("toggleNotify").onclick = async () => {
         applicationServerKey: urlBase64ToUint8Array(cfg.vapidPublicKey),
       });
       await saveSubscription(sub);
-      status.textContent = "Pronto! Notificações ativadas neste aparelho. 🔔";
+      $("notifySettings").hidden = true;
+      status.textContent = "Ativadas";
       reg.showNotification("Prisma", {
-        body: "Notificações ativadas. Vou te avisar quando houver proposta para aprovar.",
+        body: "Avisos de propostas ativados.",
         icon: "icon-192.png", badge: "icon-192.png", tag: "prisma-teste",
       }).catch(() => {});
     }
   } catch (e) {
-    status.textContent = `Não consegui: ${e.message}. Se a tabela de notificações ainda não foi criada no Supabase, o Muse te passa o SQL para rodar uma vez.`;
+    status.textContent = "Não consegui ativar.";
   } finally {
     btn.disabled = false;
     refreshNotifyUI();
