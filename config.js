@@ -8,5 +8,8 @@
 window.FOTOS_CONFIG = {
   supabaseUrl: "https://rcbjckdtqpibtuntmzcg.supabase.co",
   supabaseAnonKey: "sb_publishable_VYn2Udqif-m7O52OuKDA6w_KCv7jeUj",
-  appUrl: "https://omatheusdesouza.github.io/fotos-muse/"
+  appUrl: "https://omatheusdesouza.github.io/fotos-muse/",
+  // Chave pública VAPID das notificações push (pública por desenho;
+  // a privada fica só com o Muse, fora do repo).
+  vapidPublicKey: "BL0bky1u4W0570ciQTRj6VxJCRJRKs4D8Lh9TYqhr0WF_2JRYOWpzWCqxelyKVYfB-2KBb0dYug3XfuNDi-Px1g"
 };
