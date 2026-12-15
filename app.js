@@ -941,3 +941,99 @@ window.addEventListener("unhandledrejection", (e) => {
   const el = $("summary");
   if (el && !$("app").hidden) el.textContent = `Erro no envio: ${e.reason?.message || e.reason || "inesperado"}. Tente de novo.`;
 });
+
+// ---- Notificações Web Push (igual Fynvault) ----
+// Avisa no iPhone, mesmo com o app fechado: proposta pronta para
+// aprovação, urgente editado, post agendado/publicado. No iPhone exige
+// o Prisma instalado na tela de início (Safari → Compartilhar →
+// Adicionar à Tela de Início) e permissão concedida pelo botão.
+function urlBase64ToUint8Array(base64) {
+  const padding = "=".repeat((4 - (base64.length % 4)) % 4);
+  const raw = atob((base64 + padding).replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+function pushSupported() {
+  return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+}
+async function currentSubscription() {
+  if (!pushSupported()) return null;
+  const reg = await navigator.serviceWorker.ready;
+  return reg.pushManager.getSubscription();
+}
+async function refreshNotifyUI() {
+  const btn = $("toggleNotify"), status = $("notifyStatus");
+  if (!btn) return;
+  if (!pushSupported()) {
+    btn.disabled = true;
+    status.textContent = "Este navegador não suporta notificações. No iPhone, instale o Prisma na tela de início (Compartilhar → Adicionar à Tela de Início) e abra por lá.";
+    return;
+  }
+  if (Notification.permission === "denied") {
+    btn.disabled = true;
+    status.textContent = "Notificações bloqueadas para o Prisma. Libere em Ajustes do iPhone → Notificações → Prisma.";
+    return;
+  }
+  btn.disabled = false;
+  const sub = await currentSubscription().catch(() => null);
+  btn.textContent = sub ? "Desativar notificações" : "Ativar notificações";
+  status.textContent = sub
+    ? "Ativadas neste aparelho. Você será avisado de proposta pronta, urgente editado e post agendado/publicado."
+    : "";
+}
+async function saveSubscription(sub) {
+  const json = sub.toJSON();
+  const { data: { user } } = await sb.auth.getUser();
+  if (!user) throw new Error("entre na sua conta primeiro");
+  const { error } = await sb.from("push_subscriptions").upsert({
+    owner_id: user.id,
+    endpoint: json.endpoint,
+    p256dh: json.keys.p256dh,
+    auth: json.keys.auth,
+    user_agent: navigator.userAgent.slice(0, 500),
+    updated_at: new Date().toISOString(),
+  }, { onConflict: "endpoint" });
+  if (error) throw new Error(error.message);
+}
+$("toggleNotify").onclick = async () => {
+  const btn = $("toggleNotify"), status = $("notifyStatus");
+  btn.disabled = true;
+  try {
+    const existing = await currentSubscription();
+    if (existing) {
+      await sb.from("push_subscriptions").delete().eq("endpoint", existing.endpoint);
+      await existing.unsubscribe();
+      status.textContent = "Notificações desativadas neste aparelho.";
+    } else {
+      if (!cfg.vapidPublicKey) throw new Error("chave de notificação não configurada");
+      const permission = await Notification.requestPermission();
+      if (permission !== "granted") throw new Error("permissão não concedida");
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(cfg.vapidPublicKey),
+      });
+      await saveSubscription(sub);
+      status.textContent = "Pronto! Notificações ativadas neste aparelho. 🔔";
+      reg.showNotification("Prisma", {
+        body: "Notificações ativadas. Vou te avisar quando houver proposta para aprovar.",
+        icon: "icon-192.png", badge: "icon-192.png", tag: "prisma-teste",
+      }).catch(() => {});
+    }
+  } catch (e) {
+    status.textContent = `Não consegui: ${e.message}. Se a tabela de notificações ainda não foi criada no Supabase, o Muse te passa o SQL para rodar uma vez.`;
+  } finally {
+    btn.disabled = false;
+    refreshNotifyUI();
+  }
+};
+// Ao abrir logado, renova a assinatura salva (endpoint pode mudar) e
+// abre direto na Agenda quando vier de uma notificação (?tab=agenda).
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshNotifyUI(); });
+setTimeout(async () => {
+  refreshNotifyUI();
+  try {
+    const sub = await currentSubscription();
+    if (sub && sb) await saveSubscription(sub);
+  } catch {}
+  if (queryParams.get("tab") === "agenda" && !$("app").hidden) switchTab("autorizacoes");
+}, 1500);
