@@ -711,9 +711,9 @@ function fmtWhen(iso) {
   return new Intl.DateTimeFormat("pt-BR", { weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 }
 
-async function decideDraft(draft, status, note, buttons) {
+async function decideDraft(draft, status, note, buttons, extraMetrics = {}) {
   buttons.forEach((b) => (b.disabled = true));
-  const metrics = { ...(draft.metrics || {}), decision_note: note || "", decided_at: new Date().toISOString() };
+  const metrics = { ...(draft.metrics || {}), ...extraMetrics, decision_note: note || "", decided_at: new Date().toISOString() };
   const { error } = await sb.from("instagram_drafts")
     .update({ status, metrics, updated_at: new Date().toISOString() }).eq("id", draft.id);
   if (error) {
@@ -721,12 +721,28 @@ async function decideDraft(draft, status, note, buttons) {
     buttons.forEach((b) => (b.disabled = false));
     return;
   }
-  $("draftsStatus").textContent = status === "approved"
-    ? "Aprovado. O Muse só posta depois desta autorização."
-    : "Recusado. O Muse não posta e pode propor outra versão.";
+  $("draftsStatus").textContent = extraMetrics.revision_requested
+    ? "Nova versão solicitada. O Muse refaz e coloca aqui de novo."
+    : status === "approved"
+      ? "Aprovado. O Muse só posta depois desta autorização."
+      : "Recusado. O Muse não posta e pode propor outra versão.";
   loadDrafts();
 }
 
+async function deleteDraft(draft, buttons) {
+  if (!confirm(`Excluir a proposta “${draft.title || "Publicação"}”? As fotos originais continuam no Prisma.`)) return;
+  buttons.forEach((b) => (b.disabled = true));
+  const paths = draft.metrics?.edited_slide_paths || [];
+  if (paths.length) await sb.storage.from("fotos").remove(paths);
+  const { error } = await sb.from("instagram_drafts").delete().eq("id", draft.id);
+  if (error) {
+    $("draftsStatus").textContent = `Não consegui excluir: ${error.message}`;
+    buttons.forEach((b) => (b.disabled = false));
+    return;
+  }
+  $("draftsStatus").textContent = "Proposta excluída.";
+  loadDrafts();
+}
 function isUrgentDraft(draft) {
   return draft.metrics?.urgent === true || draft.metrics?.priority === "urgent" || (draft.title || "").startsWith("⚡");
 }
@@ -748,16 +764,24 @@ function draftCard(draft, photoMap) {
   top.append(head, pill);
   card.append(top);
 
-  const strip = document.createElement("div"); strip.className = "draft-photos";
-  for (const id of draft.photo_ids || []) {
-    const photo = photoMap.get(id);
+  const editedPaths = draft.metrics?.edited_slide_paths || [];
+  const label = document.createElement("p"); label.className = "draft-meta draft-slides-label";
+  label.textContent = editedPaths.length
+    ? `Slides editados (${editedPaths.length}) — arrasta para ver como vai postar`
+    : "Fotos originais (slides editados ainda não anexados)";
+  card.append(label);
+  const strip = document.createElement("div");
+  strip.className = editedPaths.length ? "draft-photos edited" : "draft-photos";
+  const addSlide = (path, alt) => {
     const img = document.createElement("img");
-    img.alt = photo?.original_name || "foto da proposta";
-    img.loading = "lazy";
-    strip.append(img);
-    const path = photo?.thumb_path || photo?.storage_path;
+    img.alt = alt; img.loading = "lazy"; strip.append(img);
     if (path) sb.storage.from("fotos").createSignedUrl(path, 3600)
       .then(({ data }) => { if (data?.signedUrl) img.src = data.signedUrl; });
+  };
+  if (editedPaths.length) editedPaths.forEach((path, i) => addSlide(path, `slide editado ${i + 1}`));
+  else for (const id of draft.photo_ids || []) {
+    const photo = photoMap.get(id);
+    addSlide(photo?.storage_path || photo?.thumb_path, photo?.original_name || "foto da proposta");
   }
   if (strip.children.length) card.append(strip);
 
@@ -782,19 +806,42 @@ function draftCard(draft, photoMap) {
     note.textContent = `Sua observação: ${draft.metrics.decision_note}`;
     card.append(note);
   }
+  if (draft.metrics?.revision_requested) {
+    const rev = document.createElement("p"); rev.className = "draft-meta";
+    rev.textContent = "🔄 Nova versão solicitada — aguardando o Muse refazer.";
+    card.append(rev);
+  }
+  const note = document.createElement("input");
+  note.placeholder = "Observação (ex.: sem tag no topo, troca a 2ª foto)";
+  const actions = document.createElement("div"); actions.className = "draft-actions";
+  const buttons = [];
   if (draft.status === "proposed") {
-    const note = document.createElement("input");
-    note.placeholder = "Observação opcional (ex.: troca a 2ª foto)";
-    const actions = document.createElement("div"); actions.className = "draft-actions";
     const approve = document.createElement("button");
     approve.className = "approve"; approve.textContent = "Aprovar publicação";
+    const revise = document.createElement("button");
+    revise.className = "revise"; revise.textContent = "Solicitar nova versão";
     const reject = document.createElement("button");
     reject.className = "reject"; reject.textContent = "Recusar";
-    approve.onclick = () => decideDraft(draft, "approved", note.value.trim(), [approve, reject]);
-    reject.onclick = () => decideDraft(draft, "rejected", note.value.trim(), [approve, reject]);
-    actions.append(approve, reject);
-    card.append(note, actions);
+    buttons.push(approve, revise, reject);
+    approve.onclick = () => decideDraft(draft, "approved", note.value.trim(), buttons);
+    revise.onclick = () => decideDraft(draft, "rejected", note.value.trim(), buttons,
+      { revision_requested: true, revision_requested_at: new Date().toISOString() });
+    reject.onclick = () => decideDraft(draft, "rejected", note.value.trim(), buttons);
+    actions.append(approve, revise, reject);
+  } else if (draft.status !== "published") {
+    const revise = document.createElement("button");
+    revise.className = "revise"; revise.textContent = "Solicitar nova versão";
+    buttons.push(revise);
+    revise.onclick = () => decideDraft(draft, "rejected", note.value.trim(), buttons,
+      { revision_requested: true, revision_requested_at: new Date().toISOString() });
+    actions.append(revise);
   }
+  const del = document.createElement("button");
+  del.className = "reject"; del.textContent = "Excluir proposta";
+  buttons.push(del);
+  del.onclick = () => deleteDraft(draft, buttons);
+  actions.append(del);
+  card.append(note, actions);
   return card;
 }
 
