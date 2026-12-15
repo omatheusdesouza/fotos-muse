@@ -1,6 +1,6 @@
 // Service worker simples: cache da casca do app para abrir rápido no iPhone.
 // Fotos e dados nunca são cacheados aqui; vêm do Supabase com login.
-const CACHE = "prisma-v13";
+const CACHE = "prisma-v14";
 const SHELL = ["./", "index.html", "styles.css", "app.js", "config.js", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -20,4 +20,33 @@ self.addEventListener("fetch", (e) => {
       return res;
     }).catch(() => caches.match(e.request))
   );
+});
+
+// ---- Web Push (igual Fynvault): proposta pronta, urgente editado,
+// post agendado/publicado, mesmo com o app fechado. ----
+self.addEventListener("push", (e) => {
+  let data = {};
+  try { data = e.data ? e.data.json() : {}; } catch { data = { body: e.data ? e.data.text() : "" }; }
+  const title = data.title || "Prisma";
+  e.waitUntil(self.registration.showNotification(title, {
+    body: data.body || "Tem novidade no Prisma para você ver.",
+    icon: "icon-192.png",
+    badge: "icon-192.png",
+    tag: data.tag || "prisma",
+    renotify: true,
+    data: { url: data.url || "./?tab=agenda" },
+  }));
+});
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const target = new URL(e.notification.data?.url || "./?tab=agenda", self.registration.scope).href;
+  e.waitUntil(clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+    for (const c of list) {
+      if (c.url.startsWith(self.registration.scope) && "focus" in c) {
+        if ("navigate" in c) c.navigate(target).catch(() => {});
+        return c.focus();
+      }
+    }
+    return clients.openWindow(target);
+  }));
 });
