@@ -1,6 +1,6 @@
 // Service worker simples: cache da casca do app para abrir rápido no iPhone.
 // Fotos e dados nunca são cacheados aqui; vêm do Supabase com login.
-const CACHE = "prisma-v14";
+const CACHE = "prisma-v15";
 const SHELL = ["./", "index.html", "styles.css", "app.js", "config.js", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
