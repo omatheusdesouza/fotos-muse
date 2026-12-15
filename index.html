@@ -8,7 +8,7 @@
 <title>Prisma</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="styles.css?v=14">
+<link rel="stylesheet" href="styles.css?v=15">
 </head>
 <body>
 <div class="aurora" aria-hidden="true"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="grid"></span></div>
@@ -61,13 +61,10 @@
       <p id="who"></p>
       <button id="shareKeyLink" class="ghost small">Link p/ celular</button><button id="logout" class="ghost small">Sair</button>
     </div>
-    <div class="notify-settings">
-      <div>
-        <strong>🔔 Notificações</strong>
-        <p class="hint">Igual ao Fynvault: aviso no celular quando uma proposta estiver pronta para aprovar, o urgente for editado e um post for agendado ou publicado.</p>
-      </div>
-      <button id="toggleNotify" class="secondary small" type="button">Ativar notificações</button>
-      <p id="notifyStatus" class="status"></p>
+    <div id="notifySettings" class="notify-settings" hidden>
+      <strong>🔔 Notificações</strong>
+      <button id="toggleNotify" class="secondary small" type="button">Ativar</button>
+      <p id="notifyStatus" class="status" aria-live="polite"></p>
     </div>
     <nav class="tabs" role="tablist" aria-label="Áreas do Prisma">
       <button id="tabFotos" class="tab active" role="tab" aria-selected="true">Fotos</button>
@@ -192,7 +189,7 @@
   <footer>Prisma · feito para o Matheus criar sem fricção</footer>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=14"></script>
-<script src="app.js?v=14"></script>
+<script src="config.js?v=15"></script>
+<script src="app.js?v=15"></script>
 </body>
 </html>
