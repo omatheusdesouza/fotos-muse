@@ -171,3 +171,7 @@ button.small{width:auto}
 .selection-box{margin:16px 0;padding:16px;border:1px solid rgba(125,211,252,.45);border-radius:20px;background:rgba(8,47,73,.35)}
 .selection-box button{width:100%;margin-top:10px}
 #summary{font-weight:700}
+.notify-settings{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:14px 0;padding:14px;border:1px solid rgba(129,140,248,.35);border-radius:16px;background:rgba(129,140,248,.07)}
+.notify-settings>div{flex:1 1 240px}
+.notify-settings p{margin:4px 0 0}
+.notify-settings .status{flex-basis:100%}
