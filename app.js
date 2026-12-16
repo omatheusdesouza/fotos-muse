@@ -854,10 +854,20 @@ async function loadDrafts() {
   const byPriority = (a, b) =>
     Number(isUrgentDraft(b)) - Number(isUrgentDraft(a)) ||
     new Date(a.scheduled_for || a.created_at) - new Date(b.scheduled_for || b.created_at);
-  const pending = data.filter((d) => d.status === "proposed").sort(byPriority);
-  const agenda = data.filter((d) => d.status === "approved")
+  // Regra do Matheus (15/12/2026): card aprovado e já publicado some da
+  // Agenda; proposta não aprovada vencida há mais de 24h também some da tela
+  // (a exclusão definitiva é feita pela verificação automática do Muse).
+  const now = Date.now();
+  const expiredUnapproved = (d) => {
+    if (d.status !== "proposed" && d.status !== "rejected") return false;
+    const when = new Date(d.scheduled_for || "").getTime();
+    return Number.isFinite(when) && now - when > 24 * 60 * 60 * 1000;
+  };
+  const visible = data.filter((d) => d.status !== "published" && !expiredUnapproved(d));
+  const pending = visible.filter((d) => d.status === "proposed").sort(byPriority);
+  const agenda = visible.filter((d) => d.status === "approved")
     .sort((a, b) => new Date(a.scheduled_for || a.created_at) - new Date(b.scheduled_for || b.created_at));
-  const history = data.filter((d) => d.status === "rejected" || d.status === "published");
+  const history = visible.filter((d) => d.status === "rejected");
   const badge = $("pendingBadge");
   badge.hidden = pending.length === 0;
   badge.textContent = pending.length;
@@ -866,7 +876,7 @@ async function loadDrafts() {
       ? `${pending.length} publicação(ões) esperando sua autorização.`
       : "Nenhuma publicação esperando autorização agora.";
   }
-  const ids = [...new Set(data.flatMap((d) => d.photo_ids || []))];
+  const ids = [...new Set(visible.flatMap((d) => d.photo_ids || []))];
   const photoMap = new Map();
   if (ids.length) {
     const { data: photos } = await sb.from("photos")
